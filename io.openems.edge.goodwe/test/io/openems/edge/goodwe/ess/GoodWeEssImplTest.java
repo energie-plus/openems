@@ -2,7 +2,9 @@ package io.openems.edge.goodwe.ess;
 
 import static io.openems.edge.goodwe.GoodWeConstants.DEFAULT_UNIT_ID;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
@@ -17,7 +19,9 @@ import io.openems.edge.ess.dccharger.api.EssDcCharger;
 import io.openems.edge.ess.test.DummyPower;
 import io.openems.edge.ess.test.ManagedSymmetricEssTest;
 import io.openems.edge.goodwe.charger.singlestring.GoodWeChargerPv1;
+import io.openems.edge.goodwe.common.GoodWe;
 import io.openems.edge.goodwe.common.enums.ControlMode;
+import io.openems.edge.goodwe.common.enums.GoodWeType;
 
 public class GoodWeEssImplTest {
 
@@ -85,6 +89,64 @@ public class GoodWeEssImplTest {
 						.setControlMode(ControlMode.SMART) //
 						.build()) //
 				.next(new TestCase()) //
+				.deactivate();
+	}
+
+	@Test
+	public void testIsFeedPowerParaInvalid() {
+		assertTrue(GoodWeEssImpl.isFeedPowerParaInvalid(-1));
+		assertTrue(GoodWeEssImpl.isFeedPowerParaInvalid(-1_500));
+		assertFalse(GoodWeEssImpl.isFeedPowerParaInvalid(0));
+		assertFalse(GoodWeEssImpl.isFeedPowerParaInvalid(9_246));
+	}
+
+	@Test
+	public void testFeedInLimitation() throws Exception {
+		new ManagedSymmetricEssTest(new GoodWeEssImpl()) //
+				.addReference("power", new DummyPower()) //
+				.addReference("setModbus", new DummyModbusBridge("modbus0")) //
+				.addReference("sum", new DummySum()) //
+				.addReference("componentManager", new DummyComponentManager()) //
+				.activate(MyConfig.create() //
+						.setId("ess0") //
+						.setModbusId("modbus0") //
+						.setModbusUnitId(DEFAULT_UNIT_ID) //
+						.setCapacity(20_000) //
+						.setMaxBatteryPower(10_000) //
+						.setControlMode(ControlMode.REMOTE) //
+						.setFeedPowerEnable(true) //
+						.setFeedPowerPara(9_246) //
+						.build()) //
+				.next(new TestCase() //
+						.input(GoodWe.ChannelId.GOODWE_TYPE, GoodWeType.FENECON_GEN2_15K) //
+						.output(GoodWe.ChannelId.FEED_POWER_ENABLE, true) //
+						.output(GoodWe.ChannelId.FEED_POWER_PARA_SET, 9_246) //
+						.output(GoodWeEss.ChannelId.FEED_POWER_PARA_INVALID, false)) //
+				.deactivate();
+	}
+
+	@Test
+	public void testNegativeFeedInLimitationIsNotWritten() throws Exception {
+		new ManagedSymmetricEssTest(new GoodWeEssImpl()) //
+				.addReference("power", new DummyPower()) //
+				.addReference("setModbus", new DummyModbusBridge("modbus0")) //
+				.addReference("sum", new DummySum()) //
+				.addReference("componentManager", new DummyComponentManager()) //
+				.activate(MyConfig.create() //
+						.setId("ess0") //
+						.setModbusId("modbus0") //
+						.setModbusUnitId(DEFAULT_UNIT_ID) //
+						.setCapacity(20_000) //
+						.setMaxBatteryPower(10_000) //
+						.setControlMode(ControlMode.REMOTE) //
+						.setFeedPowerEnable(true) //
+						.setFeedPowerPara(-1_500) //
+						.build()) //
+				.next(new TestCase() //
+						.input(GoodWe.ChannelId.GOODWE_TYPE, GoodWeType.FENECON_GEN2_15K) //
+						.output(GoodWe.ChannelId.FEED_POWER_ENABLE, null) //
+						.output(GoodWe.ChannelId.FEED_POWER_PARA_SET, null) //
+						.output(GoodWeEss.ChannelId.FEED_POWER_PARA_INVALID, true)) //
 				.deactivate();
 	}
 

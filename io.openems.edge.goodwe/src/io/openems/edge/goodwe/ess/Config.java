@@ -38,7 +38,7 @@ import io.openems.edge.goodwe.common.enums.ControlMode;
 	@AttributeDefinition(name = "Feed-in limitation", description = "Enable hardware feed-in limitation (works even when battery is full)")
 	boolean feedPowerEnable() default false;
 
-	@AttributeDefinition(name = "Feed-in limit [W]", description = "Maximum grid feed-in power in [W]; only used when feed-in limitation is enabled")
+	@AttributeDefinition(name = "Feed-in limit [W]", description = "Maximum grid feed-in power in [W]; only used when feed-in limitation is enabled", min = "0")
 	int feedPowerPara() default 0;
 
 	String webconsole_configurationFactory_nameHint() default "GoodWe ESS [{id}]";

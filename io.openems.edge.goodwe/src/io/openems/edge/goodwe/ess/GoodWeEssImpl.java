@@ -118,11 +118,41 @@ public class GoodWeEssImpl extends AbstractGoodWe implements GoodWeEss, GoodWe, 
 				this.getWbmsDischargeMaxCurrent().get(), this.getWbmsVoltage().get(), 1);
 
 		// Hardware feed-in limitation (effective even when battery is full)
-		this.handleFeedInSetting(this.config.feedPowerEnable(), this.config.feedPowerPara(), this.getGoodweType());
+		this.applyFeedInLimitation();
 
 		// Apply Power Set-Point
 		this.applyPowerHandler.apply(activePower, this.config.controlMode(), this.sum.getGridActivePower(),
 				this.getActivePower(), this.getMaxAcImport(), this.getMaxAcExport(), this.power.isFilterEnabled(), 1);
+	}
+
+	/**
+	 * Writes the configured hardware feed-in limitation to the inverter.
+	 *
+	 * <p>
+	 * A negative limit is rejected instead of written: the inverter treats it as
+	 * zero feed-in and curtails all PV production. In that case the inverter
+	 * registers are left unchanged and a fault is signalled.
+	 *
+	 * @throws OpenemsNamedException on error
+	 */
+	private void applyFeedInLimitation() throws OpenemsNamedException {
+		var feedPowerPara = this.config.feedPowerPara();
+		var isInvalid = isFeedPowerParaInvalid(feedPowerPara);
+		this.channel(GoodWeEss.ChannelId.FEED_POWER_PARA_INVALID).setNextValue(isInvalid);
+		if (isInvalid) {
+			return;
+		}
+		this.handleFeedInSetting(this.config.feedPowerEnable(), feedPowerPara, this.getGoodweType());
+	}
+
+	/**
+	 * Checks whether a configured feed-in limit is invalid.
+	 *
+	 * @param feedPowerPara the configured feed-in limit in [W]
+	 * @return true if the limit must not be written to the inverter
+	 */
+	protected static boolean isFeedPowerParaInvalid(int feedPowerPara) {
+		return feedPowerPara < 0;
 	}
 
 	@Override
