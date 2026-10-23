@@ -38,18 +38,65 @@ public interface ControllerEssSocReserveEstimator extends Controller, OpenemsCom
 
 		/**
 		 * Point in time (epoch millis) up to which the reserve is calculated, i.e.
-		 * when PV production is expected to exceed the configured threshold again.
+		 * when PV production is expected to cover consumption again.
 		 */
 		RESERVE_HORIZON(Doc.of(LONG) //
 				.unit(NONE) //
 				.text("Point in time (epoch millis) up to which the reserve is calculated")), //
 
 		/**
-		 * Set if the production or consumption forecast was missing or incomplete,
-		 * so a fallback was used for the horizon and/or parts of the energy balance.
+		 * Number of quarters within the reserve window without a consumption
+		 * forecast value. These quarters are skipped in the energy balance.
 		 */
-		PREDICTION_INCOMPLETE(Doc.of(Level.WARNING) //
-				.text("Production or consumption forecast was missing or incomplete, a fallback was used")), //
+		MISSING_CONSUMPTION_QUARTERS(Doc.of(INTEGER) //
+				.unit(NONE) //
+				.text("Number of quarters within the reserve window without a consumption forecast value")), //
+
+		/**
+		 * Number of quarters within the reserve window without a production forecast
+		 * value. Production is assumed to be zero in these quarters.
+		 */
+		MISSING_PRODUCTION_QUARTERS(Doc.of(INTEGER) //
+				.unit(NONE) //
+				.text("Number of quarters within the reserve window without a production forecast value")), //
+
+		/**
+		 * Set if the Ess capacity is not available. The Min-SoC is set to the upper
+		 * clamp limit.
+		 */
+		ESS_CAPACITY_MISSING(Doc.of(Level.WARNING) //
+				.text("Ess capacity is not available, Min-SoC set to the upper clamp limit")), //
+
+		/**
+		 * Set if the consumption forecast is not available at all. The Min-SoC is set
+		 * to the upper clamp limit.
+		 */
+		CONSUMPTION_PREDICTION_MISSING(Doc.of(Level.WARNING) //
+				.text("Consumption forecast is not available, Min-SoC set to the upper clamp limit")), //
+
+		/**
+		 * Set if the production forecast is not available at all. No production is
+		 * assumed up to the configured fallback horizon time.
+		 */
+		PRODUCTION_PREDICTION_MISSING(Doc.of(Level.WARNING) //
+				.text("Production forecast is not available, no production assumed until the fallback horizon time")), //
+
+		/**
+		 * Set if single quarters of the consumption or production forecast are
+		 * missing within the reserve window. See
+		 * {@link #MISSING_CONSUMPTION_QUARTERS} and
+		 * {@link #MISSING_PRODUCTION_QUARTERS}.
+		 */
+		PREDICTION_VALUES_MISSING(Doc.of(Level.WARNING) //
+				.text("Single quarters of the consumption or production forecast are missing")), //
+
+		/**
+		 * Set if the forecasts contain no production surplus within the next 24
+		 * hours, e.g. on overcast days. The reserve then covers the whole 24 hours.
+		 * This is a valid result, not a data problem.
+		 */
+		NO_RECHARGE_EXPECTED(Doc.of(Level.INFO) //
+				.text("No production surplus forecasted within 24h, reserve covers the whole 24h")), //
 
 		/**
 		 * Set if the calculated Min-SoC was outside the configured clamp range and
@@ -149,21 +196,72 @@ public interface ControllerEssSocReserveEstimator extends Controller, OpenemsCom
 
 	/**
 	 * Internal method to set the 'nextValue' on
-	 * {@link ChannelId#PREDICTION_INCOMPLETE} Channel.
+	 * {@link ChannelId#MISSING_CONSUMPTION_QUARTERS} Channel.
 	 *
 	 * @param value the next value
 	 */
-	public default void _setPredictionIncomplete(boolean value) {
-		this.channel(ChannelId.PREDICTION_INCOMPLETE).setNextValue(value);
+	public default void _setMissingConsumptionQuarters(Integer value) {
+		this.channel(ChannelId.MISSING_CONSUMPTION_QUARTERS).setNextValue(value);
 	}
 
 	/**
-	 * Gets the Channel for {@link ChannelId#PREDICTION_INCOMPLETE}.
+	 * Internal method to set the 'nextValue' on
+	 * {@link ChannelId#MISSING_PRODUCTION_QUARTERS} Channel.
 	 *
-	 * @return the Channel
+	 * @param value the next value
 	 */
-	public default StateChannel getPredictionIncompleteChannel() {
-		return this.channel(ChannelId.PREDICTION_INCOMPLETE);
+	public default void _setMissingProductionQuarters(Integer value) {
+		this.channel(ChannelId.MISSING_PRODUCTION_QUARTERS).setNextValue(value);
+	}
+
+	/**
+	 * Internal method to set the 'nextValue' on
+	 * {@link ChannelId#ESS_CAPACITY_MISSING} Channel.
+	 *
+	 * @param value the next value
+	 */
+	public default void _setEssCapacityMissing(boolean value) {
+		this.channel(ChannelId.ESS_CAPACITY_MISSING).setNextValue(value);
+	}
+
+	/**
+	 * Internal method to set the 'nextValue' on
+	 * {@link ChannelId#CONSUMPTION_PREDICTION_MISSING} Channel.
+	 *
+	 * @param value the next value
+	 */
+	public default void _setConsumptionPredictionMissing(boolean value) {
+		this.channel(ChannelId.CONSUMPTION_PREDICTION_MISSING).setNextValue(value);
+	}
+
+	/**
+	 * Internal method to set the 'nextValue' on
+	 * {@link ChannelId#PRODUCTION_PREDICTION_MISSING} Channel.
+	 *
+	 * @param value the next value
+	 */
+	public default void _setProductionPredictionMissing(boolean value) {
+		this.channel(ChannelId.PRODUCTION_PREDICTION_MISSING).setNextValue(value);
+	}
+
+	/**
+	 * Internal method to set the 'nextValue' on
+	 * {@link ChannelId#PREDICTION_VALUES_MISSING} Channel.
+	 *
+	 * @param value the next value
+	 */
+	public default void _setPredictionValuesMissing(boolean value) {
+		this.channel(ChannelId.PREDICTION_VALUES_MISSING).setNextValue(value);
+	}
+
+	/**
+	 * Internal method to set the 'nextValue' on
+	 * {@link ChannelId#NO_RECHARGE_EXPECTED} Channel.
+	 *
+	 * @param value the next value
+	 */
+	public default void _setNoRechargeExpected(boolean value) {
+		this.channel(ChannelId.NO_RECHARGE_EXPECTED).setNextValue(value);
 	}
 
 	/**

@@ -83,8 +83,8 @@ public class ControllerEssSocReserveEstimatorImpl extends AbstractOpenemsCompone
 				consumption, //
 				production, //
 				Instant.now(clock), //
-				this.config.productionThreshold(), //
-				Duration.ofMinutes(this.config.minimumDipDurationMinutes()), //
+				Duration.ofMinutes(this.config.minimumDeficitDurationMinutes()), //
+				Duration.ofMinutes(this.config.minimumSurplusDurationMinutes()), //
 				LocalTime.parse(this.config.fallbackHorizonTime()), //
 				clock.getZone(), //
 				this.config.safetyMargin(), //
@@ -96,7 +96,13 @@ public class ControllerEssSocReserveEstimatorImpl extends AbstractOpenemsCompone
 		this._setRequiredReserveEnergy(result.requiredReserveEnergyWh());
 		this._setCalculatedMinSoc(result.calculatedMinSocPercent());
 		this._setReserveHorizon(result.horizon().toEpochMilli());
-		this._setPredictionIncomplete(result.predictionIncomplete());
+		this._setMissingConsumptionQuarters(result.missingConsumptionQuarters());
+		this._setMissingProductionQuarters(result.missingProductionQuarters());
+		this._setEssCapacityMissing(result.essCapacityMissing());
+		this._setConsumptionPredictionMissing(result.consumptionPredictionMissing());
+		this._setProductionPredictionMissing(result.productionPredictionMissing());
+		this._setPredictionValuesMissing(result.predictionValuesMissing());
+		this._setNoRechargeExpected(result.noRechargeExpected());
 		this._setMinSocClamped(result.clamped());
 	}
 

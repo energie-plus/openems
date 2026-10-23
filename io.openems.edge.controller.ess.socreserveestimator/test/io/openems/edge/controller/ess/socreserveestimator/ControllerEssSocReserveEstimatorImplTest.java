@@ -1,8 +1,14 @@
 package io.openems.edge.controller.ess.socreserveestimator;
 
 import static io.openems.edge.controller.ess.socreserveestimator.ControllerEssSocReserveEstimator.ChannelId.CALCULATED_MIN_SOC;
+import static io.openems.edge.controller.ess.socreserveestimator.ControllerEssSocReserveEstimator.ChannelId.CONSUMPTION_PREDICTION_MISSING;
+import static io.openems.edge.controller.ess.socreserveestimator.ControllerEssSocReserveEstimator.ChannelId.ESS_CAPACITY_MISSING;
 import static io.openems.edge.controller.ess.socreserveestimator.ControllerEssSocReserveEstimator.ChannelId.MIN_SOC_CLAMPED;
-import static io.openems.edge.controller.ess.socreserveestimator.ControllerEssSocReserveEstimator.ChannelId.PREDICTION_INCOMPLETE;
+import static io.openems.edge.controller.ess.socreserveestimator.ControllerEssSocReserveEstimator.ChannelId.MISSING_CONSUMPTION_QUARTERS;
+import static io.openems.edge.controller.ess.socreserveestimator.ControllerEssSocReserveEstimator.ChannelId.MISSING_PRODUCTION_QUARTERS;
+import static io.openems.edge.controller.ess.socreserveestimator.ControllerEssSocReserveEstimator.ChannelId.NO_RECHARGE_EXPECTED;
+import static io.openems.edge.controller.ess.socreserveestimator.ControllerEssSocReserveEstimator.ChannelId.PREDICTION_VALUES_MISSING;
+import static io.openems.edge.controller.ess.socreserveestimator.ControllerEssSocReserveEstimator.ChannelId.PRODUCTION_PREDICTION_MISSING;
 import static io.openems.edge.controller.ess.socreserveestimator.ControllerEssSocReserveEstimator.ChannelId.REQUIRED_RESERVE_ENERGY;
 import static io.openems.edge.controller.ess.socreserveestimator.ControllerEssSocReserveEstimator.ChannelId.RESERVE_HORIZON;
 
@@ -31,13 +37,14 @@ public class ControllerEssSocReserveEstimatorImplTest {
 		var clock = new TimeLeapClock(now, ZoneId.of("UTC"));
 		var componentManager = new DummyComponentManager(clock);
 
-		// No production for 8h (32 quarters), then a spike above the threshold.
-		var productionValues = new Integer[33];
+		// No production for 8h (32 quarters), then production above consumption.
+		var productionValues = new Integer[34];
 		Arrays.fill(productionValues, 0);
 		productionValues[32] = 1200;
+		productionValues[33] = 1200;
 
 		// Constant 400W consumption throughout the reserve window.
-		var consumptionValues = new Integer[32];
+		var consumptionValues = new Integer[34];
 		Arrays.fill(consumptionValues, 400);
 
 		var productionPredictor = new DummyPredictor("predictor0", componentManager,
@@ -55,7 +62,6 @@ public class ControllerEssSocReserveEstimatorImplTest {
 				.activate(MyConfig.create() //
 						.setId("ctrl0") //
 						.setEssId("ess0") //
-						.setProductionThreshold(1000) //
 						.setSafetyMargin(0.1) //
 						.setEndSocReserve(10) //
 						.setFallbackHorizonTime("08:00") //
@@ -66,7 +72,13 @@ public class ControllerEssSocReserveEstimatorImplTest {
 						.output(REQUIRED_RESERVE_ENERGY, 4520) //
 						.output(CALCULATED_MIN_SOC, 45) //
 						.output(RESERVE_HORIZON, now.plusSeconds(8 * 3600).toEpochMilli()) //
-						.output(PREDICTION_INCOMPLETE, false) //
+						.output(ESS_CAPACITY_MISSING, false) //
+						.output(CONSUMPTION_PREDICTION_MISSING, false) //
+						.output(PRODUCTION_PREDICTION_MISSING, false) //
+						.output(PREDICTION_VALUES_MISSING, false) //
+						.output(NO_RECHARGE_EXPECTED, false) //
+						.output(MISSING_CONSUMPTION_QUARTERS, 0) //
+						.output(MISSING_PRODUCTION_QUARTERS, 0) //
 						.output(MIN_SOC_CLAMPED, false)) //
 				.deactivate();
 	}

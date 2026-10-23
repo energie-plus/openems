@@ -9,10 +9,10 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 	protected static class Builder {
 		private String id;
 		private String essId;
-		private int productionThreshold = 1000;
 		private double safetyMargin = 0.1;
 		private int endSocReserve = 10;
-		private int minimumDipDurationMinutes = 60;
+		private int minimumDeficitDurationMinutes = 60;
+		private int minimumSurplusDurationMinutes = 30;
 		private String fallbackHorizonTime = "08:00";
 		private int minSocClampLow = 5;
 		private int minSocClampHigh = 80;
@@ -30,11 +30,6 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 			return this;
 		}
 
-		public Builder setProductionThreshold(int productionThreshold) {
-			this.productionThreshold = productionThreshold;
-			return this;
-		}
-
 		public Builder setSafetyMargin(double safetyMargin) {
 			this.safetyMargin = safetyMargin;
 			return this;
@@ -45,8 +40,13 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 			return this;
 		}
 
-		public Builder setMinimumDipDurationMinutes(int minimumDipDurationMinutes) {
-			this.minimumDipDurationMinutes = minimumDipDurationMinutes;
+		public Builder setMinimumDeficitDurationMinutes(int minimumDeficitDurationMinutes) {
+			this.minimumDeficitDurationMinutes = minimumDeficitDurationMinutes;
+			return this;
+		}
+
+		public Builder setMinimumSurplusDurationMinutes(int minimumSurplusDurationMinutes) {
+			this.minimumSurplusDurationMinutes = minimumSurplusDurationMinutes;
 			return this;
 		}
 
@@ -92,11 +92,6 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 	}
 
 	@Override
-	public int productionThreshold() {
-		return this.builder.productionThreshold;
-	}
-
-	@Override
 	public double safetyMargin() {
 		return this.builder.safetyMargin;
 	}
@@ -107,8 +102,13 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 	}
 
 	@Override
-	public int minimumDipDurationMinutes() {
-		return this.builder.minimumDipDurationMinutes;
+	public int minimumDeficitDurationMinutes() {
+		return this.builder.minimumDeficitDurationMinutes;
+	}
+
+	@Override
+	public int minimumSurplusDurationMinutes() {
+		return this.builder.minimumSurplusDurationMinutes;
 	}
 
 	@Override
