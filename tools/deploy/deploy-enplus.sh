@@ -13,6 +13,8 @@
 # Devices:
 #   home   - ems4 / 192.168.1.224
 #   test   - ems7 / 192.168.1.225
+#   demo   - ems5 / 192.168.1.112 (simulation, user 'ems' with a sudoers rule
+#            for 'systemctl restart openems')
 #
 # Example:
 #   ./tools/deploy/deploy-enplus.sh test
@@ -55,6 +57,8 @@ for arg in "$@"; do
   esac
 done
 
+RESTART_CMD="systemctl restart openems.service"
+
 case $DEVICE in
   home)
     HOST="root@192.168.1.224"
@@ -64,11 +68,17 @@ case $DEVICE in
     HOST="root@192.168.1.225"
     NAME="ems7"
     ;;
+  demo)
+    HOST="ems@192.168.1.112"
+    NAME="ems5"
+    # Must match the sudoers rule on the device exactly.
+    RESTART_CMD="sudo -n /usr/bin/systemctl restart openems"
+    ;;
   *)
     echo "ERROR: Unknown device: '$DEVICE'"
     echo ""
     echo "Usage: $0 <device>"
-    echo "Available devices: home, test"
+    echo "Available devices: home, test, demo"
     exit 1
     ;;
 esac
@@ -153,7 +163,7 @@ echo ""
 # Restart service
 # ---------------------------------------------------------------------------
 echo "[4/4] Restarting openems.service on $NAME..."
-ssh "$HOST" "systemctl restart openems.service"
+ssh "$HOST" "$RESTART_CMD"
 echo "      Done."
 echo ""
 
