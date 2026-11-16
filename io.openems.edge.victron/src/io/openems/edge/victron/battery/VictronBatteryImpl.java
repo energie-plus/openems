@@ -26,12 +26,14 @@ import org.slf4j.LoggerFactory;
 
 import io.openems.common.channel.AccessMode;
 import io.openems.common.exceptions.OpenemsError.OpenemsNamedException;
+import io.openems.common.exceptions.OpenemsException;
 import io.openems.common.referencetarget.GenerateTargetsFromReferences;
 import io.openems.edge.battery.api.Battery;
 import io.openems.edge.bridge.modbus.api.AbstractOpenemsModbusComponent;
 import io.openems.edge.bridge.modbus.api.BridgeModbus;
 import io.openems.edge.bridge.modbus.api.ModbusComponent;
 import io.openems.edge.bridge.modbus.api.ModbusProtocol;
+import io.openems.edge.bridge.modbus.api.element.DummyRegisterElement;
 import io.openems.edge.bridge.modbus.api.element.SignedDoublewordElement;
 import io.openems.edge.bridge.modbus.api.element.SignedWordElement;
 import io.openems.edge.bridge.modbus.api.element.UnsignedWordElement;
@@ -60,6 +62,7 @@ public class VictronBatteryImpl extends AbstractOpenemsModbusComponent
 		implements Battery, VictronBattery, ModbusComponent, OpenemsComponent, ModbusSlave {
 
 	public static final int DEFAULT_UNIT_ID = 225;
+	public static final int VEBUS_UNIT_ID = 227;
 	public static final int BATTERY_VOLTAGE = 48;
 
 	private int minSocPercentage;
@@ -102,13 +105,82 @@ public class VictronBatteryImpl extends AbstractOpenemsModbusComponent
 	@Activate
 	protected void activate(ComponentContext context, Config config) throws OpenemsNamedException {
 		this.config = config;
-		super.activate(context, config.id(), config.alias(), config.enabled(), DEFAULT_UNIT_ID);
+		if (config.batterySource() == BatterySource.VEBUS_STATIC) {
+			validateStaticConfig(config);
+		}
+		super.activate(context, config.id(), config.alias(), config.enabled(), getUnitId(config));
 
 		if (this.ess != null) {
 			this.ess.setBattery(this);
 		}
 
-		this.installListener();
+		switch (config.batterySource()) {
+		case CAN_BMS -> this.installListener();
+		case VEBUS_STATIC -> {
+			this.applyStaticValues();
+			this.installStaticListener();
+		}
+		}
+	}
+
+	/**
+	 * Resolves the Modbus Unit-ID; 0 selects the default of the battery source.
+	 *
+	 * @param config the {@link Config}
+	 * @return the Unit-ID
+	 */
+	protected static int getUnitId(Config config) {
+		if (config.modbusUnitId() > 0) {
+			return config.modbusUnitId();
+		}
+		return switch (config.batterySource()) {
+		case CAN_BMS -> DEFAULT_UNIT_ID;
+		case VEBUS_STATIC -> VEBUS_UNIT_ID;
+		};
+	}
+
+	private static void validateStaticConfig(Config config) throws OpenemsException {
+		if (config.capacity() <= 0 || config.chargeMaxCurrent() < 0 || config.dischargeMaxCurrent() < 0
+				|| config.chargeMaxVoltage() <= 0 || config.dischargeMinVoltage() <= 0
+				|| config.dischargeMinVoltage() >= config.chargeMaxVoltage()) {
+			throw new OpenemsException("Invalid static battery values for VEBUS_STATIC: capacity="
+					+ config.capacity() + "Wh, chargeMaxCurrent=" + config.chargeMaxCurrent()
+					+ "A, dischargeMaxCurrent=" + config.dischargeMaxCurrent() + "A, chargeMaxVoltage="
+					+ config.chargeMaxVoltage() + "V, dischargeMinVoltage=" + config.dischargeMinVoltage() + "V");
+		}
+	}
+
+	/**
+	 * Sets the static Battery-Nature values from the configuration. The channels
+	 * keep their next value across cycles, so setting them once is sufficient.
+	 *
+	 * <p>
+	 * The voltage channels are integer [V]; the max charge voltage is rounded down
+	 * and the min discharge voltage is rounded up, so the integer limits never
+	 * exceed the configured range.
+	 */
+	private void applyStaticValues() {
+		this._setCapacity(this.config.capacity());
+		this._setChargeMaxCurrent(this.config.chargeMaxCurrent());
+		this._setDischargeMaxCurrent(this.config.dischargeMaxCurrent());
+		this._setChargeMaxVoltage((int) Math.floor(this.config.chargeMaxVoltage()));
+		this._setDischargeMinVoltage((int) Math.ceil(this.config.dischargeMinVoltage()));
+	}
+
+	/**
+	 * Without CAN-BMS there is no capacity register to trigger the usable
+	 * capacity calculation, so it is re-evaluated on every SoC update using the
+	 * static capacity.
+	 */
+	private void installStaticListener() {
+		this.getSocChannel().onSetNextValue(value -> {
+			var soc = value.get();
+			if (this.ess == null || soc == null || soc < 0) {
+				return;
+			}
+			this.checkSocControllers();
+			this.updateUsableCapacity(soc, this.config.capacity());
+		});
 	}
 
 	@Override
@@ -119,7 +191,7 @@ public class VictronBatteryImpl extends AbstractOpenemsModbusComponent
 
 	@Override
 	public String debugLog() {
-		return "SoC: " + this.getSoc();
+		return "SoC: " + this.getSoc() + (this.config.batterySource() == BatterySource.VEBUS_STATIC ? " (VE.Bus)" : "");
 	}
 
 	/**
@@ -196,34 +268,49 @@ public class VictronBatteryImpl extends AbstractOpenemsModbusComponent
 			// Calculate total capacity in watt-hours
 			int totalCapacityWh = totalCapacityAh * BATTERY_VOLTAGE;
 
-			// Calculate the usable SoC within the MinSoC and MaxSoC limits
-			int useableSoc = soc > this.maxSocPercentage ? 100
-					: soc < this.minSocPercentage ? 0
-							: (int) (((double) (soc - this.minSocPercentage)
-									/ (this.maxSocPercentage - this.minSocPercentage)) * 100);
-			this.logDebug(this.log, "Normalized usable SoC: " + useableSoc + "% based on current SoC: " + soc);
-
-			// Calculate the usable capacity based on MinSoC and MaxSoC limits
-			// First, calculate the percentage of capacity that can be used between MinSoC
-			// and MaxSoC
-			double usableCapacityRange = (this.maxSocPercentage - this.minSocPercentage) / 100.0;
-			// Usable capacity within min and max SoC range
-			int totalUsableCapacityWh = (int) (totalCapacityWh * usableCapacityRange);
-
-			// Now calculate the current usable capacity based on the usable SoC
-			int useableCapacityWh = (int) (totalUsableCapacityWh * (useableSoc / 100.0));
-
-			// Ensure useableCapacityWh is within valid bounds (0 to totalUsableCapacityWh)
-			useableCapacityWh = Math.max(Math.min(useableCapacityWh, totalUsableCapacityWh), 0);
-
-			// Set the capacities in ESS
 			this._setCapacity(totalCapacityWh);
-			this.ess._setUseableSoc(useableSoc);
-			this.ess._setUseableCapacity(useableCapacityWh);
-
-			this.logDebug(this.log, "installListener: SoC: real|usable " + soc + "|" + useableSoc
-					+ "[%] Capacity real|usable " + totalCapacityWh + "|" + useableCapacityWh + " [Wh]");
+			this.updateUsableCapacity(soc, totalCapacityWh);
 		});
+	}
+
+	/**
+	 * Calculates the usable SoC and usable capacity within the MinSoC/MaxSoC
+	 * limits and sets them on the ESS.
+	 *
+	 * @param soc             the real SoC [%]
+	 * @param totalCapacityWh the total battery capacity [Wh]
+	 */
+	private void updateUsableCapacity(int soc, int totalCapacityWh) {
+		// Calculate the usable SoC within the MinSoC and MaxSoC limits
+		int useableSoc = soc > this.maxSocPercentage ? 100
+				: soc < this.minSocPercentage ? 0
+						: (int) (((double) (soc - this.minSocPercentage)
+								/ (this.maxSocPercentage - this.minSocPercentage)) * 100);
+		this.logDebug(this.log, "Normalized usable SoC: " + useableSoc + "% based on current SoC: " + soc);
+
+		// Calculate the usable capacity based on MinSoC and MaxSoC limits
+		// First, calculate the percentage of capacity that can be used between MinSoC
+		// and MaxSoC
+		double usableCapacityRange = (this.maxSocPercentage - this.minSocPercentage) / 100.0;
+		// Usable capacity within min and max SoC range
+		int totalUsableCapacityWh = (int) (totalCapacityWh * usableCapacityRange);
+
+		// Now calculate the current usable capacity based on the usable SoC
+		int useableCapacityWh = (int) (totalUsableCapacityWh * (useableSoc / 100.0));
+
+		// Ensure useableCapacityWh is within valid bounds (0 to totalUsableCapacityWh)
+		useableCapacityWh = Math.max(Math.min(useableCapacityWh, totalUsableCapacityWh), 0);
+
+		// Set the capacities in ESS
+		var ess = this.ess;
+		if (ess == null) {
+			return;
+		}
+		ess._setUseableSoc(useableSoc);
+		ess._setUseableCapacity(useableCapacityWh);
+
+		this.logDebug(this.log, "updateUsableCapacity: SoC: real|usable " + soc + "|" + useableSoc
+				+ "[%] Capacity real|usable " + totalCapacityWh + "|" + useableCapacityWh + " [Wh]");
 	}
 
 	@Override
@@ -234,6 +321,28 @@ public class VictronBatteryImpl extends AbstractOpenemsModbusComponent
 
 	@Override
 	protected ModbusProtocol defineModbusProtocol() {
+		if (this.config.batterySource() == BatterySource.VEBUS_STATIC) {
+			return this.defineVeBusModbusProtocol();
+		}
+		return this.defineCanBmsModbusProtocol();
+	}
+
+	/**
+	 * Reads voltage, current and SoC from com.victronenergy.vebus. Capacity and
+	 * limits are static, see {@link #applyStaticValues()}.
+	 *
+	 * @return the {@link ModbusProtocol}
+	 */
+	private ModbusProtocol defineVeBusModbusProtocol() {
+		return new ModbusProtocol(this, //
+				new FC3ReadRegistersTask(26, Priority.HIGH, //
+						this.m(Battery.ChannelId.VOLTAGE, new UnsignedWordElement(26), SCALE_FACTOR_MINUS_2),
+						this.m(Battery.ChannelId.CURRENT, new SignedWordElement(27), SCALE_FACTOR_MINUS_1),
+						new DummyRegisterElement(28, 29), //
+						this.m(Battery.ChannelId.SOC, new UnsignedWordElement(30), SCALE_FACTOR_MINUS_1)));
+	}
+
+	private ModbusProtocol defineCanBmsModbusProtocol() {
 		return new ModbusProtocol(this, //
 				new FC3ReadRegistersTask(259, Priority.HIGH,
 						this.m(Battery.ChannelId.VOLTAGE, new UnsignedWordElement(259), SCALE_FACTOR_MINUS_2),

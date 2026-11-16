@@ -2,6 +2,7 @@ package io.openems.edge.victron.battery;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.junit.jupiter.api.Test;
 
@@ -217,6 +218,61 @@ public class VictronBatteryImplTest {
 						.output(BATTERY_SOC, 85) //
 						.output(BATTERY_VOLTAGE, 52) // 5200 / 100 (SCALE_FACTOR_MINUS_2) = 52V
 						.output(BATTERY_CURRENT, 10)); // 100 / 10 (SCALE_FACTOR_MINUS_1) = 10A
+	}
+
+	private static MyConfig.Builder veBusStaticConfig() {
+		return MyConfig.create() //
+				.setId(BATTERY_ID) //
+				.setAlias("Victron Battery") //
+				.setEnabled(true) //
+				.setModbusId(MODBUS_ID) //
+				.setEssId(ESS_ID) //
+				.setBatterySource(BatterySource.VEBUS_STATIC) //
+				.setCapacity(1536) //
+				.setChargeMaxCurrent(30) //
+				.setDischargeMaxCurrent(55) //
+				.setChargeMaxVoltage(28.4) //
+				.setDischargeMinVoltage(23.0);
+	}
+
+	@Test
+	public void testVeBusStatic() throws Exception {
+		new ComponentTest(new VictronBatteryImpl()) //
+				.addReference("setModbus", new DummyModbusBridge(MODBUS_ID) //
+						.withRegisters(26,
+								// Battery voltage (register 26) - 2640 = 26.40V
+								2640,
+								// Battery current (register 27) - -120 = -12.0A (signed)
+								-120,
+								// Not used (registers 28-29)
+								0, 0,
+								// SoC (register 30) - 723 = 72.3%
+								723)) //
+				.activate(veBusStaticConfig().build()) //
+				.next(new TestCase()) //
+				.next(new TestCase() //
+						.output(BATTERY_SOC, 72) //
+						.output(BATTERY_VOLTAGE, 26) //
+						.output(BATTERY_CURRENT, -12) //
+						.output(new ChannelAddress(BATTERY_ID, "Capacity"), 1536) //
+						.output(new ChannelAddress(BATTERY_ID, "ChargeMaxCurrent"), 30) //
+						.output(new ChannelAddress(BATTERY_ID, "DischargeMaxCurrent"), 55) //
+						.output(new ChannelAddress(BATTERY_ID, "ChargeMaxVoltage"), 28) // 28.4V rounded down
+						.output(new ChannelAddress(BATTERY_ID, "DischargeMinVoltage"), 23));
+	}
+
+	@Test
+	public void testVeBusStaticInvalidConfig() {
+		assertThrows(Exception.class, () -> new ComponentTest(new VictronBatteryImpl()) //
+				.addReference("setModbus", new DummyModbusBridge(MODBUS_ID)) //
+				.activate(veBusStaticConfig().setCapacity(0).build()));
+	}
+
+	@Test
+	public void testUnitId() {
+		assertEquals(225, VictronBatteryImpl.getUnitId(MyConfig.create().build()));
+		assertEquals(227, VictronBatteryImpl.getUnitId(veBusStaticConfig().build()));
+		assertEquals(100, VictronBatteryImpl.getUnitId(veBusStaticConfig().setModbusUnitId(100).build()));
 	}
 
 	@Test

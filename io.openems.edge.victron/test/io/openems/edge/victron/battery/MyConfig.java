@@ -12,6 +12,13 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 		private String modbusId;
 		private String essId;
 		private boolean debugMode;
+		private int modbusUnitId = 0;
+		private BatterySource batterySource = BatterySource.CAN_BMS;
+		private int capacity;
+		private int chargeMaxCurrent;
+		private int dischargeMaxCurrent;
+		private double chargeMaxVoltage;
+		private double dischargeMinVoltage;
 
 		private Builder() {
 		}
@@ -43,6 +50,41 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 
 		public Builder setDebugMode(boolean debugMode) {
 			this.debugMode = debugMode;
+			return this;
+		}
+
+		public Builder setModbusUnitId(int modbusUnitId) {
+			this.modbusUnitId = modbusUnitId;
+			return this;
+		}
+
+		public Builder setBatterySource(BatterySource batterySource) {
+			this.batterySource = batterySource;
+			return this;
+		}
+
+		public Builder setCapacity(int capacity) {
+			this.capacity = capacity;
+			return this;
+		}
+
+		public Builder setChargeMaxCurrent(int chargeMaxCurrent) {
+			this.chargeMaxCurrent = chargeMaxCurrent;
+			return this;
+		}
+
+		public Builder setDischargeMaxCurrent(int dischargeMaxCurrent) {
+			this.dischargeMaxCurrent = dischargeMaxCurrent;
+			return this;
+		}
+
+		public Builder setChargeMaxVoltage(double chargeMaxVoltage) {
+			this.chargeMaxVoltage = chargeMaxVoltage;
+			return this;
+		}
+
+		public Builder setDischargeMinVoltage(double dischargeMinVoltage) {
+			this.dischargeMinVoltage = dischargeMinVoltage;
 			return this;
 		}
 
@@ -95,6 +137,41 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 	@Override
 	public boolean debugMode() {
 		return this.builder.debugMode;
+	}
+
+	@Override
+	public int modbusUnitId() {
+		return this.builder.modbusUnitId;
+	}
+
+	@Override
+	public BatterySource batterySource() {
+		return this.builder.batterySource;
+	}
+
+	@Override
+	public int capacity() {
+		return this.builder.capacity;
+	}
+
+	@Override
+	public int chargeMaxCurrent() {
+		return this.builder.chargeMaxCurrent;
+	}
+
+	@Override
+	public int dischargeMaxCurrent() {
+		return this.builder.dischargeMaxCurrent;
+	}
+
+	@Override
+	public double chargeMaxVoltage() {
+		return this.builder.chargeMaxVoltage;
+	}
+
+	@Override
+	public double dischargeMinVoltage() {
+		return this.builder.dischargeMinVoltage;
 	}
 
 }

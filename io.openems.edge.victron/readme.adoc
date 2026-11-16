@@ -6,6 +6,17 @@ Implementation of Victron Battery Inverter.
 == Compatibility 
 - Victron Multiplus 2GX ESS
 
+== Victron.Battery: battery source
+
+`batterySource` selects where the battery data comes from:
+
+* `CAN_BMS` (default): battery with CAN-BMS. All values are read from `com.victronenergy.battery` (Unit-ID 225).
+* `VEBUS_STATIC`: battery without CAN-BMS. Voltage, current and SoC are read from `com.victronenergy.vebus`
+  (Unit-ID 227, registers 26, 27, 30). Capacity, max charge/discharge current, max charge voltage and
+  min discharge voltage are taken from the static configuration values.
+
+`modbusUnitId` = 0 selects the default Unit-ID of the chosen source.
+
 
 Open Issues:
 
