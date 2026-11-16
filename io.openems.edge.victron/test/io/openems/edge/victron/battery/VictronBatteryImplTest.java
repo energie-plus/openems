@@ -262,10 +262,58 @@ public class VictronBatteryImplTest {
 	}
 
 	@Test
+	public void testVeBusStaticLowVoltageBlocksDischarge() throws Exception {
+		new ComponentTest(new VictronBatteryImpl()) //
+				.addReference("setModbus", new DummyModbusBridge(MODBUS_ID) //
+						.withRegisters(26,
+								// Battery voltage (register 26) - 2290 = 22.90V, below 23.0V
+								2290,
+								// Battery current (register 27) - -50 = -5.0A
+								-50,
+								// Not used (registers 28-29)
+								0, 0,
+								// SoC (register 30) - 50 = 5.0%
+								50)) //
+				.activate(veBusStaticConfig().build()) //
+				.next(new TestCase()) //
+				.next(new TestCase() //
+						.output(new ChannelAddress(BATTERY_ID, "VebusBatteryVoltage"), 22900) //
+						.output(new ChannelAddress(BATTERY_ID, "DischargeMaxCurrent"), 0) //
+						.output(new ChannelAddress(BATTERY_ID, "ChargeMaxCurrent"), 30) //
+						.output(new ChannelAddress(BATTERY_ID, "DischargeBlockedLowVoltage"), true) //
+						.output(new ChannelAddress(BATTERY_ID, "ChargeBlockedHighVoltage"), false));
+	}
+
+	@Test
+	public void testVeBusStaticHighVoltageBlocksCharge() throws Exception {
+		new ComponentTest(new VictronBatteryImpl()) //
+				.addReference("setModbus", new DummyModbusBridge(MODBUS_ID) //
+						.withRegisters(26,
+								// Battery voltage (register 26) - 2845 = 28.45V, above 28.4V
+								2845,
+								// Battery current (register 27) - 100 = 10.0A
+								100,
+								// Not used (registers 28-29)
+								0, 0,
+								// SoC (register 30) - 990 = 99.0%
+								990)) //
+				.activate(veBusStaticConfig().build()) //
+				.next(new TestCase()) //
+				.next(new TestCase() //
+						.output(new ChannelAddress(BATTERY_ID, "DischargeMaxCurrent"), 55) //
+						.output(new ChannelAddress(BATTERY_ID, "ChargeMaxCurrent"), 0) //
+						.output(new ChannelAddress(BATTERY_ID, "DischargeBlockedLowVoltage"), false) //
+						.output(new ChannelAddress(BATTERY_ID, "ChargeBlockedHighVoltage"), true));
+	}
+
+	@Test
 	public void testVeBusStaticInvalidConfig() {
 		assertThrows(Exception.class, () -> new ComponentTest(new VictronBatteryImpl()) //
 				.addReference("setModbus", new DummyModbusBridge(MODBUS_ID)) //
 				.activate(veBusStaticConfig().setCapacity(0).build()));
+		assertThrows(Exception.class, () -> new ComponentTest(new VictronBatteryImpl()) //
+				.addReference("setModbus", new DummyModbusBridge(MODBUS_ID)) //
+				.activate(veBusStaticConfig().setVoltageHysteresis(0).build()));
 	}
 
 	@Test

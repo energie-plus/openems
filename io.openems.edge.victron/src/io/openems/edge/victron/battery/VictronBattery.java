@@ -4,6 +4,7 @@ import static io.openems.common.channel.AccessMode.READ_ONLY;
 import static io.openems.common.channel.AccessMode.READ_WRITE;
 import static io.openems.common.channel.PersistencePriority.HIGH;
 import static io.openems.common.channel.Unit.AMPERE_HOURS;
+import static io.openems.common.channel.Unit.MILLIVOLT;
 import static io.openems.common.channel.Unit.NONE;
 import static io.openems.common.channel.Unit.PERCENT;
 import static io.openems.common.channel.Unit.SECONDS;
@@ -13,6 +14,7 @@ import static io.openems.common.types.OpenemsType.BOOLEAN;
 import static io.openems.common.types.OpenemsType.INTEGER;
 import static io.openems.common.types.OpenemsType.LONG;
 
+import io.openems.common.channel.Level;
 import io.openems.common.channel.Unit;
 import io.openems.edge.battery.api.Battery;
 import io.openems.edge.common.channel.Doc;
@@ -229,7 +231,19 @@ public interface VictronBattery extends Battery, OpenemsComponent {
 		EMERGENCY_RESERVE_SOC(Doc.of(INTEGER)//
 				.accessMode(READ_ONLY)//
 				.unit(PERCENT)//
-		)
+		), //
+
+		/**
+		 * Battery voltage with full register resolution, used by the voltage
+		 * protection in VEBUS_STATIC mode.
+		 */
+		VEBUS_BATTERY_VOLTAGE(Doc.of(INTEGER)//
+				.accessMode(READ_ONLY)//
+				.unit(MILLIVOLT)), //
+		DISCHARGE_BLOCKED_LOW_VOLTAGE(Doc.of(Level.WARNING)//
+				.text("Discharging blocked: battery voltage reached the min discharge voltage")), //
+		CHARGE_BLOCKED_HIGH_VOLTAGE(Doc.of(Level.INFO)//
+				.text("Charging blocked: battery voltage reached the max charge voltage"))
 
 		;
 

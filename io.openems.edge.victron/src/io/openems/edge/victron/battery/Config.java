@@ -47,6 +47,11 @@ public @interface Config {
 	@AttributeDefinition(name = "Min discharge voltage [V]", description = "VEBUS_STATIC only: minimum discharge voltage")
 	double dischargeMinVoltage() default 0;
 
+	@AttributeDefinition(name = "Voltage protection hysteresis [V]", description = "VEBUS_STATIC only: discharging is "
+			+ "blocked at min discharge voltage and released at min discharge voltage + hysteresis; charging is "
+			+ "blocked at max charge voltage and released at max charge voltage - hysteresis")
+	double voltageHysteresis() default 1.0;
+
 	@AttributeDefinition(name = "Debug", description = "Enable debug mode?")
 	boolean debugMode() default false;
 

@@ -1,5 +1,6 @@
 package io.openems.edge.victron.battery;
 
+import static io.openems.edge.bridge.modbus.api.ElementToChannelConverter.SCALE_FACTOR_1;
 import static io.openems.edge.bridge.modbus.api.ElementToChannelConverter.SCALE_FACTOR_2;
 import static io.openems.edge.bridge.modbus.api.ElementToChannelConverter.SCALE_FACTOR_MINUS_1;
 import static io.openems.edge.bridge.modbus.api.ElementToChannelConverter.SCALE_FACTOR_MINUS_1_AND_INVERT;
@@ -38,6 +39,7 @@ import io.openems.edge.bridge.modbus.api.element.SignedDoublewordElement;
 import io.openems.edge.bridge.modbus.api.element.SignedWordElement;
 import io.openems.edge.bridge.modbus.api.element.UnsignedWordElement;
 import io.openems.edge.bridge.modbus.api.task.FC3ReadRegistersTask;
+import io.openems.edge.common.channel.IntegerReadChannel;
 import io.openems.edge.common.component.OpenemsComponent;
 import io.openems.edge.common.modbusslave.ModbusSlave;
 import io.openems.edge.common.modbusslave.ModbusSlaveNatureTable;
@@ -70,6 +72,8 @@ public class VictronBatteryImpl extends AbstractOpenemsModbusComponent
 	private final Logger log = LoggerFactory.getLogger(VictronBatteryInverterImpl.class);
 
 	protected Config config;
+
+	private VoltageProtection voltageProtection;
 
 	public VictronBatteryImpl() throws OpenemsNamedException {
 		super(//
@@ -123,6 +127,15 @@ public class VictronBatteryImpl extends AbstractOpenemsModbusComponent
 		}
 	}
 
+	private void applyVoltageProtection() {
+		var dischargeBlocked = this.voltageProtection.isDischargeBlocked();
+		var chargeBlocked = this.voltageProtection.isChargeBlocked();
+		this._setDischargeMaxCurrent(dischargeBlocked ? 0 : this.config.dischargeMaxCurrent());
+		this._setChargeMaxCurrent(chargeBlocked ? 0 : this.config.chargeMaxCurrent());
+		this.channel(VictronBattery.ChannelId.DISCHARGE_BLOCKED_LOW_VOLTAGE).setNextValue(dischargeBlocked);
+		this.channel(VictronBattery.ChannelId.CHARGE_BLOCKED_HIGH_VOLTAGE).setNextValue(chargeBlocked);
+	}
+
 	/**
 	 * Resolves the Modbus Unit-ID; 0 selects the default of the battery source.
 	 *
@@ -142,11 +155,13 @@ public class VictronBatteryImpl extends AbstractOpenemsModbusComponent
 	private static void validateStaticConfig(Config config) throws OpenemsException {
 		if (config.capacity() <= 0 || config.chargeMaxCurrent() < 0 || config.dischargeMaxCurrent() < 0
 				|| config.chargeMaxVoltage() <= 0 || config.dischargeMinVoltage() <= 0
-				|| config.dischargeMinVoltage() >= config.chargeMaxVoltage()) {
+				|| config.dischargeMinVoltage() >= config.chargeMaxVoltage() || config.voltageHysteresis() <= 0
+				|| config.voltageHysteresis() >= config.chargeMaxVoltage() - config.dischargeMinVoltage()) {
 			throw new OpenemsException("Invalid static battery values for VEBUS_STATIC: capacity="
 					+ config.capacity() + "Wh, chargeMaxCurrent=" + config.chargeMaxCurrent()
 					+ "A, dischargeMaxCurrent=" + config.dischargeMaxCurrent() + "A, chargeMaxVoltage="
-					+ config.chargeMaxVoltage() + "V, dischargeMinVoltage=" + config.dischargeMinVoltage() + "V");
+					+ config.chargeMaxVoltage() + "V, dischargeMinVoltage=" + config.dischargeMinVoltage()
+					+ "V, voltageHysteresis=" + config.voltageHysteresis() + "V");
 		}
 	}
 
@@ -171,8 +186,22 @@ public class VictronBatteryImpl extends AbstractOpenemsModbusComponent
 	 * Without CAN-BMS there is no capacity register to trigger the usable
 	 * capacity calculation, so it is re-evaluated on every SoC update using the
 	 * static capacity.
+	 *
+	 * <p>
+	 * Without BMS data nothing else protects the battery against deep discharge
+	 * and overcharge by the controlling EMS, so the max charge/discharge currents
+	 * are set to 0 by the {@link VoltageProtection} on every voltage update.
 	 */
 	private void installStaticListener() {
+		this.voltageProtection = new VoltageProtection(//
+				(int) Math.round(this.config.dischargeMinVoltage() * 1000), //
+				(int) Math.round(this.config.chargeMaxVoltage() * 1000), //
+				(int) Math.round(this.config.voltageHysteresis() * 1000));
+		this.<IntegerReadChannel>channel(VictronBattery.ChannelId.VEBUS_BATTERY_VOLTAGE).onSetNextValue(value -> {
+			this.voltageProtection.update(value.get());
+			this.applyVoltageProtection();
+		});
+
 		this.getSocChannel().onSetNextValue(value -> {
 			var soc = value.get();
 			if (this.ess == null || soc == null || soc < 0) {
@@ -191,7 +220,13 @@ public class VictronBatteryImpl extends AbstractOpenemsModbusComponent
 
 	@Override
 	public String debugLog() {
-		return "SoC: " + this.getSoc() + (this.config.batterySource() == BatterySource.VEBUS_STATIC ? " (VE.Bus)" : "");
+		if (this.config.batterySource() != BatterySource.VEBUS_STATIC || this.voltageProtection == null) {
+			return "SoC: " + this.getSoc();
+		}
+		return "SoC: " + this.getSoc() + " (VE.Bus)" //
+				+ "|U:" + this.channel(VictronBattery.ChannelId.VEBUS_BATTERY_VOLTAGE).value().asString() //
+				+ (this.voltageProtection.isDischargeBlocked() ? "|DISCHARGE BLOCKED" : "") //
+				+ (this.voltageProtection.isChargeBlocked() ? "|CHARGE BLOCKED" : "");
 	}
 
 	/**
@@ -336,7 +371,10 @@ public class VictronBatteryImpl extends AbstractOpenemsModbusComponent
 	private ModbusProtocol defineVeBusModbusProtocol() {
 		return new ModbusProtocol(this, //
 				new FC3ReadRegistersTask(26, Priority.HIGH, //
-						this.m(Battery.ChannelId.VOLTAGE, new UnsignedWordElement(26), SCALE_FACTOR_MINUS_2),
+						this.m(new UnsignedWordElement(26)) //
+								.m(Battery.ChannelId.VOLTAGE, SCALE_FACTOR_MINUS_2) //
+								.m(VictronBattery.ChannelId.VEBUS_BATTERY_VOLTAGE, SCALE_FACTOR_1) //
+								.build(),
 						this.m(Battery.ChannelId.CURRENT, new SignedWordElement(27), SCALE_FACTOR_MINUS_1),
 						new DummyRegisterElement(28, 29), //
 						this.m(Battery.ChannelId.SOC, new UnsignedWordElement(30), SCALE_FACTOR_MINUS_1)));

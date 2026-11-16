@@ -17,6 +17,12 @@ Implementation of Victron Battery Inverter.
 
 `modbusUnitId` = 0 selects the default Unit-ID of the chosen source.
 
+In `VEBUS_STATIC` mode a voltage protection with hysteresis (`voltageHysteresis`, default 1.0 V) sets the
+max discharge current to 0 at `dischargeMinVoltage` and the max charge current to 0 at `chargeMaxVoltage`.
+The state is reported in the channels `DischargeBlockedLowVoltage` (warning) and `ChargeBlockedHighVoltage`.
+This is a last line of defence; SoC limits should still be configured via the usual controllers
+(e.g. `Controller.Ess.LimitTotalDischarge`).
+
 
 Open Issues:
 

@@ -19,6 +19,7 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 		private int dischargeMaxCurrent;
 		private double chargeMaxVoltage;
 		private double dischargeMinVoltage;
+		private double voltageHysteresis = 1.0;
 
 		private Builder() {
 		}
@@ -85,6 +86,11 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 
 		public Builder setDischargeMinVoltage(double dischargeMinVoltage) {
 			this.dischargeMinVoltage = dischargeMinVoltage;
+			return this;
+		}
+
+		public Builder setVoltageHysteresis(double voltageHysteresis) {
+			this.voltageHysteresis = voltageHysteresis;
 			return this;
 		}
 
@@ -172,6 +178,11 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 	@Override
 	public double dischargeMinVoltage() {
 		return this.builder.dischargeMinVoltage;
+	}
+
+	@Override
+	public double voltageHysteresis() {
+		return this.builder.voltageHysteresis;
 	}
 
 }
