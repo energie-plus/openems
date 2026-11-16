@@ -238,22 +238,25 @@ public class VictronBatteryInverterImpl extends AbstractOpenemsModbusComponent i
 	}
 
 	/**
-	 * Gets BatteryInverter limits from Modbus registers. Keep in mind that these
-	 * may differ from battery limits.
+	 * Gets BatteryInverter limits from the DVCC Modbus registers. Keep in mind
+	 * that these may differ from battery limits.
+	 *
+	 * <p>
+	 * DVCC only limits charging. The discharge limit of the inverter is therefore
+	 * its maximum apparent power.
 	 *
 	 * @return true if limits were successfully retrieved, false if values are
 	 *         missing
 	 */
 	public boolean getBatteryInverterLimits() {
-		var maxChargeVoltage = this.getMaxChargeVoltage().get();
-		var systemMaxChargeCurrent = this.getSystemMaxChargeCurrent().get();
+		var batteryChargeMaxVoltage = this.battery != null ? this.battery.getChargeMaxVoltage().get() : null;
+		var batteryVoltage = this.battery != null ? this.battery.getVoltage().get() : null;
 
-		if (maxChargeVoltage == null || systemMaxChargeCurrent == null) {
+		this.batteryInverterMaxChargePower = calculateInverterMaxChargePower(this.getMaxChargeVoltage().get(),
+				this.getSystemMaxChargeCurrent().get(), batteryChargeMaxVoltage, batteryVoltage);
+		if (this.batteryInverterMaxChargePower == null) {
 			return false;
 		}
-
-		this.batteryInverterMaxChargePower = Math.round(maxChargeVoltage * systemMaxChargeCurrent);
-		this.batteryInverterMaxDischargePower = this.batteryInverterMaxChargePower;
 
 		var maxApparentPower = this.getMaxApparentPower().get();
 		if (maxApparentPower == null || maxApparentPower == 0) {
@@ -261,8 +264,53 @@ public class VictronBatteryInverterImpl extends AbstractOpenemsModbusComponent i
 			return false;
 		}
 		this._setMaxApparentPower(maxApparentPower);
+		this.batteryInverterMaxDischargePower = maxApparentPower;
 
 		return true;
+	}
+
+	/**
+	 * Calculates the maximum charge power allowed by DVCC.
+	 *
+	 * <p>
+	 * Victron uses 0 for "Maximum charge voltage" (register 2710) when "Limit
+	 * managed battery charge voltage" is disabled, and a negative value for
+	 * "System maximum charge current" (register 2705) when "Limit charge current"
+	 * is disabled. Both mean "no limit":
+	 * <ul>
+	 * <li>without a DVCC voltage limit, the max charge voltage of the battery is
+	 * used, or the actual battery voltage if that is not available
+	 * <li>without a DVCC current limit, the charge power is not limited by DVCC
+	 * ({@link Integer#MAX_VALUE})
+	 * </ul>
+	 *
+	 * @param dvccMaxChargeVoltage    DVCC max charge voltage [V], 0 = not limited
+	 * @param dvccMaxChargeCurrent    DVCC max charge current [A], negative = not
+	 *                                limited
+	 * @param batteryChargeMaxVoltage max charge voltage of the battery [V]
+	 * @param batteryVoltage          actual battery voltage [V]
+	 * @return the max charge power [W], or null if required values are missing
+	 */
+	protected static Integer calculateInverterMaxChargePower(Integer dvccMaxChargeVoltage,
+			Integer dvccMaxChargeCurrent, Integer batteryChargeMaxVoltage, Integer batteryVoltage) {
+		if (dvccMaxChargeVoltage == null || dvccMaxChargeCurrent == null) {
+			return null;
+		}
+		if (dvccMaxChargeCurrent < 0) {
+			return Integer.MAX_VALUE;
+		}
+
+		Integer voltage;
+		if (dvccMaxChargeVoltage > 0) {
+			voltage = dvccMaxChargeVoltage;
+		} else if (batteryChargeMaxVoltage != null && batteryChargeMaxVoltage > 0) {
+			voltage = batteryChargeMaxVoltage;
+		} else if (batteryVoltage != null && batteryVoltage > 0) {
+			voltage = batteryVoltage;
+		} else {
+			return null;
+		}
+		return voltage * dvccMaxChargeCurrent;
 	}
 
 	/**
@@ -309,7 +357,10 @@ public class VictronBatteryInverterImpl extends AbstractOpenemsModbusComponent i
 	public String debugLog() {
 		return this.stateMachine.getCurrentState().asCamelCase() //
 				+ " | Limits (Charge/Discharge) - Battery: " + this.batteryMaxChargePower + "/"
-				+ this.batteryMaxDischargePower + ", Inverter: " + this.batteryInverterMaxChargePower + "/"
+				+ this.batteryMaxDischargePower + ", Inverter: "
+				+ (Integer.valueOf(Integer.MAX_VALUE).equals(this.batteryInverterMaxChargePower) ? "unlimited"
+						: this.batteryInverterMaxChargePower)
+				+ "/"
 				+ this.batteryInverterMaxDischargePower + ", Config: " + this.config.maxChargePower() + "/"
 				+ this.config.maxDischargePower();
 	}
