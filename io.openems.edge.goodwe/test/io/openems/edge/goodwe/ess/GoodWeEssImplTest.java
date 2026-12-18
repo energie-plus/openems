@@ -1,10 +1,10 @@
 package io.openems.edge.goodwe.ess;
 
 import static io.openems.edge.goodwe.GoodWeConstants.DEFAULT_UNIT_ID;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
@@ -23,10 +23,10 @@ import io.openems.edge.goodwe.common.GoodWe;
 import io.openems.edge.goodwe.common.enums.ControlMode;
 import io.openems.edge.goodwe.common.enums.GoodWeType;
 
-public class GoodWeEssImplTest {
+class GoodWeEssImplTest {
 
 	@Test
-	public void testEt() throws Exception {
+	void testEt() throws Exception {
 		var charger = new GoodWeChargerPv1();
 		new ComponentTest(charger) //
 				.addReference("setModbus", new DummyModbusBridge("modbus0")) //
@@ -73,7 +73,7 @@ public class GoodWeEssImplTest {
 	}
 
 	@Test
-	public void testBt() throws Exception {
+	void testBt() throws Exception {
 		var ess = new GoodWeEssImpl();
 		new ManagedSymmetricEssTest(ess) //
 				.addReference("power", new DummyPower()) //
@@ -93,7 +93,7 @@ public class GoodWeEssImplTest {
 	}
 
 	@Test
-	public void testIsFeedPowerParaInvalid() {
+	void testIsFeedPowerParaInvalid() {
 		assertTrue(GoodWeEssImpl.isFeedPowerParaInvalid(-1));
 		assertTrue(GoodWeEssImpl.isFeedPowerParaInvalid(-1_500));
 		assertFalse(GoodWeEssImpl.isFeedPowerParaInvalid(0));
@@ -101,7 +101,7 @@ public class GoodWeEssImplTest {
 	}
 
 	@Test
-	public void testFeedInLimitation() throws Exception {
+	void testFeedInLimitation() throws Exception {
 		new ManagedSymmetricEssTest(new GoodWeEssImpl()) //
 				.addReference("power", new DummyPower()) //
 				.addReference("setModbus", new DummyModbusBridge("modbus0")) //
@@ -126,7 +126,7 @@ public class GoodWeEssImplTest {
 	}
 
 	@Test
-	public void testNegativeFeedInLimitationIsNotWritten() throws Exception {
+	void testNegativeFeedInLimitationIsNotWritten() throws Exception {
 		new ManagedSymmetricEssTest(new GoodWeEssImpl()) //
 				.addReference("power", new DummyPower()) //
 				.addReference("setModbus", new DummyModbusBridge("modbus0")) //
