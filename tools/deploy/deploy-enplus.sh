@@ -6,8 +6,10 @@
 #   ./tools/deploy/deploy-enplus.sh [--rebuild-integration] <device>
 #
 # Options:
-#   --rebuild-integration   Rebuild the integration branch from develop +
-#                           INTEGRATION_FEATURES before deploying.
+#   --rebuild-integration   Merge upstream/develop into develop (and push
+#                           develop), then rebuild the local integration
+#                           branch from develop + INTEGRATION_FEATURES before
+#                           deploying. integration is never pushed.
 #                           Only allowed for device 'test'.
 #
 # Devices:
@@ -95,9 +97,21 @@ BACKUP_JAR="$REMOTE_DIR/openems-edge.jar_bak$(date +%Y%m%d)"
 # Rebuild integration branch (optional)
 # ---------------------------------------------------------------------------
 if [ "$REBUILD_INTEGRATION" = true ]; then
-  echo ">>> Rebuilding integration branch..."
+  echo ">>> Updating develop from upstream OpenEMS..."
+  if ! git remote get-url upstream >/dev/null 2>&1; then
+    echo "ERROR: git remote 'upstream' (OpenEMS/openems) is missing."
+    exit 1
+  fi
   git checkout develop
   git pull --ff-only
+  git fetch upstream
+  # develop mirrors upstream/develop; integration must always build on the
+  # latest available OpenEMS state.
+  git merge --no-edit upstream/develop
+  git push origin develop
+  echo "    develop is at upstream/develop $(git rev-parse --short upstream/develop)"
+
+  echo ">>> Rebuilding integration branch..."
   git checkout -B integration
 
   for branch in "${INTEGRATION_FEATURES[@]}"; do
@@ -105,8 +119,9 @@ if [ "$REBUILD_INTEGRATION" = true ]; then
     git merge --no-ff "$branch" -m "integration: merge $branch"
   done
 
-  git push origin integration --force-with-lease
-  echo ">>> Integration branch rebuilt."
+  # integration is a local build branch: it is reproducible from develop and
+  # INTEGRATION_FEATURES at any time and is never pushed.
+  echo ">>> Integration branch rebuilt (local only)."
   echo ""
 fi
 
