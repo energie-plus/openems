@@ -3,9 +3,9 @@ package io.openems.edge.io.shelly.shellyproem50;
 import static io.openems.common.types.MeterType.CONSUMPTION_METERED;
 import static io.openems.common.types.MeterType.GRID;
 import static io.openems.common.types.MeterType.PRODUCTION;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import io.openems.common.bridge.http.api.HttpError;
 import io.openems.common.bridge.http.api.HttpResponse;
