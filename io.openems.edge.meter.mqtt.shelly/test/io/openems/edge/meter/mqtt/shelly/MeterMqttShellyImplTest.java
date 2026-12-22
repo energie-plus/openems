@@ -3,9 +3,9 @@ package io.openems.edge.meter.mqtt.shelly;
 import static io.openems.common.types.MeterType.CONSUMPTION_METERED;
 import static io.openems.common.types.MeterType.GRID;
 import static io.openems.common.types.MeterType.PRODUCTION;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import io.openems.common.test.DummyConfigurationAdmin;
 import io.openems.edge.bridge.mqtt.api.MqttComponent;
