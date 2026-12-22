@@ -158,8 +158,17 @@ public class TimedataInfluxDb extends AbstractOpenemsBackendComponent implements
 	}
 
 	@Override
-	public void write(String edgeId, ResendDataNotification data) {
-		// TODO Auto-generated method stub
+	public void write(String edgeId, ResendDataNotification notification) {
+		if (this.config.isReadOnly()) {
+			return;
+		}
+
+		// Do not mark the channels as timestamped channels. Otherwise subsequent
+		// aggregated data for these channels would be ignored.
+		this.writeData(//
+				edgeId, //
+				notification, //
+				(_, _) -> true);
 	}
 
 	private boolean isTimestampedChannel(int edgeId, String channel) {

@@ -19,5 +19,9 @@ curl -i -XPOST http://127.0.0.1:8082/query --data-urlencode "q=CREATE DATABASE i
 ----
 ====
 
+== Data after connection interruptions
+
+Historic data that an OpenEMS Edge resends after a connection interruption (`ResendDataNotification`) is written to the same measurement as live data, using the original timestamps.
+The resolution is lower than for live data, because it depends on the local Timedata service of the Edge, e.g. RRD4j stores 5-minute averages and hourly values for energy channels.
 
 https://github.com/OpenEMS/openems/tree/develop/io.openems.backend.timedata.influx[Source Code icon:github[]]

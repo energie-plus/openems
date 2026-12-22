@@ -35,6 +35,7 @@ import io.openems.common.exceptions.OpenemsError.OpenemsNamedException;
 import io.openems.common.exceptions.OpenemsException;
 import io.openems.common.timedata.Resolution;
 import io.openems.common.types.ChannelAddress;
+import io.openems.common.types.OpenemsType;
 import io.openems.edge.common.channel.Channel;
 import io.openems.edge.common.component.ComponentManager;
 import io.openems.edge.timedata.api.Timeranges;
@@ -258,7 +259,7 @@ public class Rrd4jReadHandler {
 
 						// return timestamps in milliseconds
 						resultMap.computeIfAbsent(timestamp * 1000, _ -> new TreeMap<>()) //
-								.put(channelAddress, new JsonPrimitive(value));
+								.put(channelAddress, toJson(channel.getType(), value));
 					}
 				}
 
@@ -270,6 +271,22 @@ public class Rrd4jReadHandler {
 		}
 
 		return resultMap;
+	}
+
+	/**
+	 * Converts a value read from RRD4j, which only stores doubles, to the type of
+	 * the Channel. Resent data must have the same type as live data; otherwise the
+	 * database of the receiver might reject it because of conflicting field types.
+	 * 
+	 * @param type  the {@link OpenemsType} of the Channel
+	 * @param value the value
+	 * @return the value as {@link JsonPrimitive}
+	 */
+	private static JsonPrimitive toJson(OpenemsType type, double value) {
+		return switch (type) {
+		case BOOLEAN, SHORT, INTEGER, LONG -> new JsonPrimitive(Math.round(value));
+		case FLOAT, DOUBLE, STRING -> new JsonPrimitive(value);
+		};
 	}
 
 	/**
