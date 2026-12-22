@@ -41,6 +41,7 @@ INTEGRATION_FEATURES=(
   "feature/gate-dynamic-reserve-soc"
   "feature/shelly-pro3em-net-energy-script"
   "feature/victron-battery-vebus-static"
+  "feature/influx-resend-data"
 )
 
 # ---------------------------------------------------------------------------
