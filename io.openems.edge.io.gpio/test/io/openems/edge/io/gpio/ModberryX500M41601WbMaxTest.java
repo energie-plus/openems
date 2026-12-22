@@ -1,10 +1,10 @@
 package io.openems.edge.io.gpio;
 
 import static io.openems.edge.io.gpio.hardware.HardwareType.MODBERRY_X500_M41601WB_MAX;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
 import java.io.IOException;
@@ -13,10 +13,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import io.openems.common.types.ChannelAddress;
 import io.openems.edge.common.channel.WriteChannel;
@@ -31,6 +30,7 @@ import io.openems.edge.io.gpio.api.WriteChannelId;
 
 public class ModberryX500M41601WbMaxTest {
 
+	@TempDir
 	private File root;
 
 	// All GPIO channels of the ModberryX500M41601WbMax, mirroring the
@@ -67,21 +67,12 @@ public class ModberryX500M41601WbMaxTest {
 			new ReadChannelId(585, "DIGITAL_INPUT_OUTPUT_4_IN") //
 	);
 
-	@Rule
-	public TemporaryFolder folder = new TemporaryFolder();
-
-	@Before
+	@BeforeEach
 	public void setUp() throws IOException {
-		try {
-			this.folder.create();
-			this.root = this.folder.getRoot();
-			new File(this.root.getAbsolutePath() + "/gpio").mkdir();
-			this.fileWithDirectoryAssurance(this.root.getAbsolutePath() + File.separator + "gpio", "export");
-		} catch (IOException ioe) {
-			throw new IOException("error creating temporary test file in " + this.getClass().getSimpleName());
-		}
+		new File(this.root.getAbsolutePath() + "/gpio").mkdir();
+		this.fileWithDirectoryAssurance(this.root.getAbsolutePath() + File.separator + "gpio", "export");
 		for (var channelId : CHANNEL_IDS) {
-			this.createDirectoryForGpio(this.folder, channelId.gpio);
+			this.createDirectoryForGpio(this.root, channelId.gpio);
 		}
 	}
 
@@ -93,8 +84,8 @@ public class ModberryX500M41601WbMaxTest {
 		return new File(directory + File.separatorChar + filename);
 	}
 
-	private void createDirectoryForGpio(TemporaryFolder root, int gpioNumber) throws IOException {
-		var rootPath = root.getRoot().getAbsolutePath();
+	private void createDirectoryForGpio(File root, int gpioNumber) throws IOException {
+		var rootPath = root.getAbsolutePath();
 		var basePath = rootPath + File.separatorChar + "gpio" + File.separatorChar + "gpio" + gpioNumber;
 		var valueFile = this.fileWithDirectoryAssurance(basePath, "value");
 		Files.writeString(valueFile.toPath(), "0", Charset.defaultCharset());
@@ -116,7 +107,7 @@ public class ModberryX500M41601WbMaxTest {
 				.setId("io0") //
 				.setAlias("io0") //
 				.setEnabled(true) //
-				.setGpioPath(this.folder.getRoot().getAbsolutePath()) //
+				.setGpioPath(this.root.getAbsolutePath()) //
 				.setHardwareType(MODBERRY_X500_M41601WB_MAX) //
 				.build();
 	}
