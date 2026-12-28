@@ -2,17 +2,18 @@ package io.openems.edge.core.appmanager;
 
 import static io.openems.edge.app.ess.AppSohCycle.APP_ESS_SOH_CYCLE;
 import static io.openems.edge.app.ess.AppSohCycle.CTRL_ESS_SOH_CYCLE_0;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.TreeMap;
 import java.util.UUID;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import com.google.common.collect.ImmutableList;
 
@@ -27,7 +28,7 @@ import io.openems.edge.common.host.Host;
 import io.openems.edge.core.appmanager.validator.ValidatorConfig;
 import io.openems.edge.predictor.api.manager.PredictorManager;
 
-public class AppManagerImplTest {
+class AppManagerImplTest {
 
 	private AppManagerTestBundle appManagerTestBundle;
 
@@ -37,8 +38,8 @@ public class AppManagerImplTest {
 	private AwattarHourly awattarApp;
 	private StromdaoCorrently stromdao;
 
-	@Before
-	public void beforeEach() throws Exception {
+	@BeforeEach
+	void beforeEach() throws Exception {
 
 		final var essId = "ess0";
 		final var modbusIdInternal = "modbus0";
@@ -376,7 +377,7 @@ public class AppManagerImplTest {
 	}
 
 	@Test
-	public void testAppValidateWorker() throws Exception {
+	void testAppValidateWorker() throws Exception {
 		final var componentTask = this.appManagerTestBundle.addComponentAggregateTask();
 		this.appManagerTestBundle.addSchedulerByCentralOrderAggregateTask(componentTask);
 		this.appManagerTestBundle.addPredictorManagerByCentralOrderAggregateTask();
@@ -386,28 +387,29 @@ public class AppManagerImplTest {
 		this.appManagerTestBundle.assertNoValidationErrors();
 	}
 
-	@Test(expected = UnsupportedOperationException.class)
-	public void testGetInstantiatedApps() {
-		this.appManagerTestBundle.sut.getInstantiatedApps().add(null);
+	@Test
+	void testGetInstantiatedApps() {
+		assertThrows(UnsupportedOperationException.class,
+				() -> this.appManagerTestBundle.sut.getInstantiatedApps().add(null));
 	}
 
 	@Test
-	public void testFindAppById() {
+	void testFindAppById() {
 		assertEquals(this.homeApp, this.appManagerTestBundle.sut.findAppById("App.FENECON.Home").orElse(null));
 	}
 
 	@Test
-	public void testCheckCardinalitySingle() throws Exception {
+	void testCheckCardinalitySingle() throws Exception {
 		var checkable = this.appManagerTestBundle.getCheckCardinality();
 		checkable.setProperties(new ValidatorConfig.MapBuilder<>(new TreeMap<String, Object>()) //
 				.put("openemsApp", this.homeApp) //
 				.build());
 		assertFalse(checkable.check());
-		assertNotNull(checkable.getErrorMessage(Language.DEFAULT));
+		assertNotNull(checkable.getValidationError(Language.DEFAULT));
 	}
 
 	@Test
-	public void testCheckCardinalityMultiple() throws Exception {
+	void testCheckCardinalityMultiple() throws Exception {
 		this.appManagerTestBundle.sut.instantiatedApps.add(new OpenemsAppInstance(this.kebaEvcsApp.getAppId(), "alias",
 				UUID.randomUUID(), JsonUtils.buildJsonObject().build(), null));
 		this.appManagerTestBundle.sut.instantiatedApps.add(new OpenemsAppInstance(this.kebaEvcsApp.getAppId(), "alias",
@@ -417,11 +419,11 @@ public class AppManagerImplTest {
 				.put("openemsApp", this.kebaEvcsApp) //
 				.build());
 		assertTrue(checkable.check());
-		assertNull(checkable.getErrorMessage(Language.DEFAULT));
+		assertNull(checkable.getValidationError(Language.DEFAULT));
 	}
 
 	@Test
-	public void testCheckCardinalitySingleInCategorie() throws Exception {
+	void testCheckCardinalitySingleInCategorie() throws Exception {
 		this.appManagerTestBundle.sut.instantiatedApps.add(new OpenemsAppInstance(this.awattarApp.getAppId(), "alias",
 				UUID.randomUUID(), JsonUtils.buildJsonObject().build(), null));
 		var checkable = this.appManagerTestBundle.getCheckCardinality();
@@ -429,6 +431,6 @@ public class AppManagerImplTest {
 				.put("openemsApp", this.stromdao) //
 				.build());
 		assertFalse(checkable.check());
-		assertNotNull(checkable.getErrorMessage(Language.DEFAULT));
+		assertNotNull(checkable.getValidationError(Language.DEFAULT));
 	}
 }

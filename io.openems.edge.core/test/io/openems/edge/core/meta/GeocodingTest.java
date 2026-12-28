@@ -4,17 +4,17 @@ import static io.openems.common.bridge.http.dummy.DummyBridgeHttpFactory.dummyBr
 import static io.openems.common.bridge.http.dummy.DummyBridgeHttpFactory.dummyEndpointFetcher;
 import static io.openems.common.bridge.http.dummy.DummyBridgeHttpFactory.ofBridgeImpl;
 import static io.openems.common.test.TestUtils.createDummyClock;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;
 import java.util.concurrent.ExecutionException;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import com.google.gson.JsonParser;
 
@@ -39,10 +39,10 @@ import io.openems.edge.common.test.DummyUser;
 import io.openems.edge.core.meta.geocoding.GeoResult;
 import io.openems.edge.core.meta.geocoding.OpenCageGeocodingService;
 
-public class GeocodingTest {
+class GeocodingTest {
 
 	@Test
-	public void testGeocodeRequest_ShouldReturnCorrectResults() throws Exception {
+	void testGeocodeRequest_ShouldReturnCorrectResults() throws Exception {
 		final var meta = new DummyMeta();
 		final var cm = new DummyConfigurationAdmin();
 		cm.getOrCreateEmptyConfiguration(ComponentManager.SINGLETON_SERVICE_PID);
@@ -52,7 +52,7 @@ public class GeocodingTest {
 
 		final var clock = createDummyClock();
 		final var fetcher = dummyEndpointFetcher();
-		fetcher.addEndpointHandler(t -> HttpResponse.ok(OPEN_CAGE_API_RESPONSE));
+		fetcher.addEndpointHandler(_ -> HttpResponse.ok(OPEN_CAGE_API_RESPONSE));
 		final var executor = dummyBridgeHttpExecutor(clock, true);
 
 		final var factory = ofBridgeImpl(//
@@ -121,7 +121,7 @@ public class GeocodingTest {
 	}
 
 	@Test
-	public void testGeocode_ShouldFail_WhenLocationIsNullOrEmpty() {
+	void testGeocode_ShouldFail_WhenLocationIsNullOrEmpty() {
 		final var sut = new OpenCageGeocodingService(null, "TEST-API-KEY");
 		final var nullFuture = sut.geocode(null);
 		final var emptyFuture = sut.geocode("");
@@ -138,7 +138,7 @@ public class GeocodingTest {
 	}
 
 	@Test
-	public void testGeocode_ShouldFail_WhenApiKeyIsNullOrEmpty() {
+	void testGeocode_ShouldFail_WhenApiKeyIsNullOrEmpty() {
 		final var nullSut = new OpenCageGeocodingService(null, null);
 		var nullKeyFuture = nullSut.geocode("SomeLocation");
 		var exNull = assertThrows(ExecutionException.class, nullKeyFuture::get);
@@ -156,7 +156,7 @@ public class GeocodingTest {
 	}
 
 	@Test
-	public void testGeocode_ShouldBuildCorrectUrl() {
+	void testGeocode_ShouldBuildCorrectUrl() {
 		final var testApiKey = "TEST-API-KEY";
 		final var testLocationQuery = "Berlin Mitte, Invalidenstraße 117";
 
@@ -172,11 +172,11 @@ public class GeocodingTest {
 
 			final var url = t.url();
 
-			assertTrue("Base URL is incorrect", url.contains(expectedBaseUrl));
-			assertTrue("Location param is missing or incorrect", url.contains(expectedLocationParam));
-			assertTrue("API key param is missing or incorrect", url.contains(expectedApiKeyParam));
-			assertTrue("No annotations param is missing or incorrect", url.contains(expectedNoAnnotationsParam));
-			assertTrue("No record param is missing or incorrect", url.contains(expectedNoRecordParam));
+			assertTrue(url.contains(expectedBaseUrl), "Base URL is incorrect");
+			assertTrue(url.contains(expectedLocationParam), "Location param is missing or incorrect");
+			assertTrue(url.contains(expectedApiKeyParam), "API key param is missing or incorrect");
+			assertTrue(url.contains(expectedNoAnnotationsParam), "No annotations param is missing or incorrect");
+			assertTrue(url.contains(expectedNoRecordParam), "No record param is missing or incorrect");
 
 			return HttpResponse.ok(null);
 		});
@@ -195,7 +195,7 @@ public class GeocodingTest {
 	}
 
 	@Test
-	public void testGeoResult_ShouldDeserializeFromOpenCageApiJson() throws Exception {
+	void testGeoResult_ShouldDeserializeFromOpenCageApiJson() throws Exception {
 		final var deserializer = GeoResult.fromOpenCageApiJsonDeserializer();
 		final var result = deserializer.deserialize(OPEN_CAGE_API_RESPONSE_SINGLE_RESULT);
 
@@ -217,7 +217,7 @@ public class GeocodingTest {
 	}
 
 	@Test
-	public void testGeoResult_ShouldSerializeAndDeserializeCorrectly() throws Exception {
+	void testGeoResult_ShouldSerializeAndDeserializeCorrectly() throws Exception {
 		final var original = new GeoResult(//
 				"Deutschland", //
 				CountryCode.DE, //

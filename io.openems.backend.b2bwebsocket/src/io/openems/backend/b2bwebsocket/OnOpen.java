@@ -1,12 +1,10 @@
 package io.openems.backend.b2bwebsocket;
 
-import static io.openems.common.websocket.WebsocketUtils.getAsString;
+import static io.openems.common.websocket.WebsocketUtils.getAsStringOrNull;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
@@ -19,6 +17,7 @@ import io.openems.backend.authentication.api.AuthUserPasswordAuthenticationServi
 import io.openems.backend.common.metadata.Metadata;
 import io.openems.backend.common.metadata.User;
 import io.openems.common.exceptions.OpenemsError;
+import io.openems.common.utils.ErrorUtils;
 
 public class OnOpen implements io.openems.common.websocket.OnOpen {
 
@@ -48,7 +47,7 @@ public class OnOpen implements io.openems.common.websocket.OnOpen {
 	private OpenemsError doApply(WebSocket ws, Handshakedata handshakedata) {
 		// Read "Authorization" header for Simple HTTP authentication. Source:
 		// https://stackoverflow.com/questions/16000517/how-to-get-password-from-http-basic-authentication
-		final var authorization = getAsString(handshakedata, "authorization");
+		final var authorization = getAsStringOrNull(handshakedata, "authorization");
 		if (authorization == null || !authorization.toLowerCase().startsWith("basic")) {
 			return OpenemsError.COMMON_AUTHENTICATION_FAILED;
 		}
@@ -72,11 +71,19 @@ public class OnOpen implements io.openems.common.websocket.OnOpen {
 			final var authResult = this.userAuthService.get().authenticateWithPassword(username, password).get(30,
 					TimeUnit.SECONDS);
 			user = this.metadata.get().getUserByExternalId(authResult.userId()).get(30, TimeUnit.SECONDS);
-		} catch (ExecutionException | TimeoutException e) {
-			return OpenemsError.COMMON_AUTHENTICATION_FAILED;
-		} catch (InterruptedException e) {
+		} catch (InterruptedException _) {
 			Thread.currentThread().interrupt();
 			return OpenemsError.COMMON_AUTHENTICATION_FAILED;
+		} catch (Exception ex) {
+			var unpacked = ErrorUtils.unpackException(ex);
+			if (unpacked instanceof OpenemsError.OpenemsNamedRuntimeException e) {
+				return e.getError();
+			} else if (unpacked instanceof OpenemsError.OpenemsNamedException e) {
+				return e.getError();
+			} else {
+				this.log.error("Error authenticating user " + username, unpacked);
+				return OpenemsError.INTERNAL_SERVER_ERROR;
+			}
 		}
 
 		WsData wsData = ws.getAttachment();

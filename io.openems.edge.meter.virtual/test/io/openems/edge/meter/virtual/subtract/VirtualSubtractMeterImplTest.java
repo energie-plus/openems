@@ -4,9 +4,8 @@ import static io.openems.common.types.MeterType.GRID;
 
 import java.util.List;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import io.openems.common.test.DummyConfigurationAdmin;
 import io.openems.edge.common.test.AbstractComponentTest.TestCase;
 import io.openems.edge.common.test.ComponentTest;
 import io.openems.edge.ess.api.SymmetricEss;
@@ -14,12 +13,11 @@ import io.openems.edge.ess.test.DummyManagedSymmetricEss;
 import io.openems.edge.meter.api.ElectricityMeter;
 import io.openems.edge.meter.test.DummyElectricityMeter;
 
-public class VirtualSubtractMeterImplTest {
+class VirtualSubtractMeterImplTest {
 
 	@Test
-	public void test() throws Exception {
+	void test() throws Exception {
 		new ComponentTest(new VirtualSubtractMeterImpl()) //
-				.addReference("cm", new DummyConfigurationAdmin()) //
 				.addReference("minuend", new DummyElectricityMeter("meter1")) //
 				.addReference("subtrahends", List.of(//
 						new DummyElectricityMeter("meter2"), //

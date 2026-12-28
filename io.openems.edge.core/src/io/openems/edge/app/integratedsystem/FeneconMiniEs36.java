@@ -108,7 +108,7 @@ public class FeneconMiniEs36
 
 	@Override
 	protected ThrowingTriFunction<ConfigurationTarget, Map<Property, JsonElement>, Language, AppConfiguration, OpenemsError.OpenemsNamedException> appPropertyConfigurationFactory() {
-		return (t, p, l) -> {
+		return (t, p, _) -> {
 
 			final var gridMeterId = "meter0";
 			final var pvMeterId = "meter1";
@@ -122,7 +122,7 @@ public class FeneconMiniEs36
 					FeneconMiniComponents.ess(essId, modbusId, essPhase, essReadOnly), //
 					FeneconMiniComponents.gridMeter(gridMeterId, modbusId), //
 					FeneconMiniComponents.pvMeter(pvMeterId, modbusId), //
-					FeneconMiniComponents.modbus(modbusId) //
+					FeneconMiniComponents.modbus(modbusId, t) //
 			);
 
 			return AppConfiguration.create() //

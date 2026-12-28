@@ -1,22 +1,28 @@
 package io.openems.edge.controller.ess.emergencycapacityreserve;
 
-import static io.openems.edge.controller.ess.emergencycapacityreserve.EnergyScheduler.buildEnergyScheduleHandler;
+import static io.openems.edge.common.channel.ChannelUtils.setValue;
 import static io.openems.edge.energy.api.handler.RescheduleMode.OPTIMIZE_CURRENT_PERIOD;
+import static org.osgi.service.component.annotations.ReferenceCardinality.MANDATORY;
+import static org.osgi.service.component.annotations.ReferencePolicy.STATIC;
+import static org.osgi.service.component.annotations.ReferencePolicyOption.GREEDY;
 
 import java.util.OptionalInt;
 
-import org.osgi.service.cm.ConfigurationAdmin;
 import org.osgi.service.component.ComponentContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.ConfigurationPolicy;
 import org.osgi.service.component.annotations.Deactivate;
+import org.osgi.service.component.annotations.Modified;
 import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.metatype.annotations.Designate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.google.common.annotations.VisibleForTesting;
+
 import io.openems.common.exceptions.OpenemsError.OpenemsNamedException;
+import io.openems.common.referencetarget.GenerateTargetsFromReferences;
 import io.openems.edge.common.channel.IntegerReadChannel;
 import io.openems.edge.common.channel.value.Value;
 import io.openems.edge.common.component.AbstractOpenemsComponent;
@@ -32,6 +38,12 @@ import io.openems.edge.controller.ess.emergencycapacityreserve.statemachine.Stat
 import io.openems.edge.energy.api.EnergySchedulable;
 import io.openems.edge.energy.api.handler.EnergyScheduleHandler;
 import io.openems.edge.ess.api.ManagedSymmetricEss;
+import io.openems.edge.ess.controller.api.EssController;
+import io.openems.edge.ess.controller.api.EssControllerEnergyScheduleHandler.EmptyScheduleContext;
+import io.openems.edge.ess.controller.api.EssControllerOptimizationContext;
+import io.openems.edge.ess.controller.api.EssMode;
+import io.openems.edge.ess.controller.api.EssRunControl;
+import io.openems.edge.ess.controller.api.LimitControllerEnergyScheduleHandler;
 
 @Designate(ocd = Config.class, factory = true)
 @Component(//
@@ -39,8 +51,10 @@ import io.openems.edge.ess.api.ManagedSymmetricEss;
 		immediate = true, //
 		configurationPolicy = ConfigurationPolicy.REQUIRE //
 )
+@GenerateTargetsFromReferences("ess")
 public class ControllerEssEmergencyCapacityReserveImpl extends AbstractOpenemsComponent
-		implements ControllerEssEmergencyCapacityReserve, EnergySchedulable, Controller, OpenemsComponent {
+		implements ControllerEssEmergencyCapacityReserve, Controller, OpenemsComponent, EssRunControl,
+		EnergySchedulable, EssController.WithLimit<EnergyScheduler.OptimizationContext, EmptyScheduleContext> {
 
 	/** Minimum reserve SoC value in [%]. */
 	private static final int reservSocMinValue = 5;
@@ -55,19 +69,23 @@ public class ControllerEssEmergencyCapacityReserveImpl extends AbstractOpenemsCo
 	private ComponentManager componentManager;
 
 	@Reference
-	private ConfigurationAdmin cm;
-
-	@Reference
 	private Sum sum;
 
-	@Reference
+	@Reference(updated = "updatedMeta")
 	private Meta meta;
 
-	@Reference
+	@SuppressWarnings("unused")
+	private void updatedMeta(Meta meta) {
+		this.triggerReschedule("ControllerEssEmergencyCapacityReserveImpl::updatedMeta()");
+	}
+
+	@Reference(policy = STATIC, policyOption = GREEDY, cardinality = MANDATORY, //
+			target = "(&(id=${config.ess_id})(enabled=true))")
 	private ManagedSymmetricEss ess;
 
 	private Config config;
-	private EnergyScheduleHandler energyScheduleHandler;
+	private volatile boolean isRunEnabled = true;
+	private EnergyScheduleHandler.WithOnlyOneMode energyScheduleHandler;
 
 	public ControllerEssEmergencyCapacityReserveImpl() {
 		super(//
@@ -80,19 +98,17 @@ public class ControllerEssEmergencyCapacityReserveImpl extends AbstractOpenemsCo
 	@Activate
 	private void activate(ComponentContext context, Config config) {
 		super.activate(context, config.id(), config.alias(), config.enabled());
-		this.energyScheduleHandler = buildEnergyScheduleHandler(this, //
-				() -> this.config.enabled() && this.config.isReserveSocEnabled() //
-						? new EnergyScheduler.Config(this.config.reserveSoc()) //
-						: null);
 		this.updateConfig(config);
+		this.energyScheduleHandler = EnergyScheduler.buildEnergyScheduleHandler(this,
+				() -> this.config.enabled() && this.config.isReserveSocEnabled() ? new EnergyScheduler.Config(
+						this.config.reserveSoc(), this.meta.getIsEssChargeFromGridAllowed()) : null);
 	}
 
-	@Override
-	protected void modified(ComponentContext context, String id, String alias, boolean enabled) {
-		super.modified(context, id, alias, enabled);
-		this.updateConfig(this.config);
-		this.energyScheduleHandler.triggerReschedule("ControllerEssEmergencyCapacityReserveImpl::modified()",
-				OPTIMIZE_CURRENT_PERIOD);
+	@Modified
+	private void modified(ComponentContext context, Config config) {
+		super.modified(context, config.id(), config.alias(), config.enabled());
+		this.updateConfig(config);
+		this.triggerReschedule("ControllerEssEmergencyCapacityReserveImpl::modified()");
 	}
 
 	@Override
@@ -103,31 +119,24 @@ public class ControllerEssEmergencyCapacityReserveImpl extends AbstractOpenemsCo
 
 	@Override
 	public void run() throws OpenemsNamedException {
-		var context = this.handleStateMachine();
+		setValue(this, ControllerEssEmergencyCapacityReserve.ChannelId.RUN_ENABLED, this.isRunEnabled);
+		if (!this.isRunEnabled) {
+			return;
+		}
+
+		final var context = this.handleStateMachine();
 		Integer actualReserveSoc = null;
 
 		if (this.config.isReserveSocEnabled()) {
 			actualReserveSoc = this.config.reserveSoc();
-			var activePowerConstraint = this.rampFilter.getFilteredValueAsInteger(context.getTargetPower(),
-					context.getRampPower());
+			final var activePowerConstraint = this.calculateActivePowerConstraint(context);
 
-			if (activePowerConstraint != null && context.maxApparentPower > activePowerConstraint) {
-				// Set constraint did not reach max apparent power
-				this.ess.setActivePowerLessOrEquals(activePowerConstraint);
-				this._setDebugSetActivePowerLessOrEquals(activePowerConstraint);
-			} else {
-				// Set no constraint max apparent power reached
-				this.ess.setActivePowerLessOrEquals(null);
-				this._setDebugSetActivePowerLessOrEquals(null);
-			}
-
-			// set debug channels
+			this.ess.setActivePowerLessOrEquals(activePowerConstraint);
+			this._setDebugSetActivePowerLessOrEquals(activePowerConstraint);
 			this._setDebugTargetPower(context.getTargetPower());
 			this._setDebugRampPower(context.getRampPower());
 		}
 
-		// Set the actual reserve Soc. This channel is used mainly for visualization in
-		// UI.
 		this._setActualReserveSoc(actualReserveSoc);
 	}
 
@@ -145,10 +154,6 @@ public class ControllerEssEmergencyCapacityReserveImpl extends AbstractOpenemsCo
 		}
 
 		this._setRangeOfReserveSocOutsideAllowedValue(enableWarning);
-
-		if (OpenemsComponent.updateReferenceFilter(this.cm, this.servicePid(), "ess", config.ess_id())) {
-			return;
-		}
 	}
 
 	/**
@@ -208,8 +213,94 @@ public class ControllerEssEmergencyCapacityReserveImpl extends AbstractOpenemsCo
 				.findFirst();
 	}
 
+	/**
+	 * Calculates the ESS active power constraint for the given {@link Context}.
+	 *
+	 * @param context the {@link Context} from {@link #handleStateMachine()}
+	 * @return the constraint in [W], or {@code null}
+	 */
+	@VisibleForTesting
+	Integer calculateActivePowerConstraint(Context context) {
+		final var activePowerConstraint = this.rampFilter.getFilteredValueAsInteger(//
+				context.getTargetPower(), context.getRampPower());
+
+		if (activePowerConstraint != null && context.maxApparentPower > activePowerConstraint) {
+			return activePowerConstraint;
+		}
+		return null;
+	}
+
 	@Override
-	public EnergyScheduleHandler getEnergyScheduleHandler() {
+	public void enableRun() {
+		this.setRunEnabled(true);
+	}
+
+	@Override
+	public void disableRun() {
+		this.setRunEnabled(false);
+	}
+
+	@Override
+	public EnergyScheduleHandler.WithOnlyOneMode getEnergyScheduleHandler() {
 		return this.energyScheduleHandler;
+	}
+
+	@Override
+	public boolean isEnergySchedulingEnabled() {
+		return this.isRunEnabled;
+	}
+
+	private void setRunEnabled(boolean enabled) {
+		if (this.isRunEnabled == enabled) {
+			return;
+		}
+		this.isRunEnabled = enabled;
+	}
+
+	private void triggerReschedule(String reason) {
+		if (this.isRunEnabled && this.energyScheduleHandler != null) {
+			this.energyScheduleHandler.triggerReschedule(reason, OPTIMIZE_CURRENT_PERIOD);
+		}
+	}
+
+	@Override
+	public String getEssId() {
+		return this.config.ess_id();
+	}
+
+	@Override
+	public EssMode getEssMode() {
+		return EssMode.EMERGENCY_CAPACITY_RESERVE;
+	}
+
+	@Override
+	public LimitControllerEnergyScheduleHandler<EnergyScheduler.OptimizationContext, EmptyScheduleContext> buildLimitControllerEnergyScheduleHandler(
+			EssControllerOptimizationContext context) {
+		final var minSoc = this.config.isReserveSocEnabled() ? this.config.reserveSoc() : null;
+		return EnergyScheduler.buildEssControllerEnergyScheduleHandler(context.goc(),
+				new EnergyScheduler.Config(minSoc, this.meta.getIsEssChargeFromGridAllowed()));
+	}
+
+	@Override
+	public Limit getLimit() {
+		if (!this.config.isReserveSocEnabled()) {
+			setValue(this, ControllerEssEmergencyCapacityReserve.ChannelId.ACTUAL_RESERVE_SOC, null);
+			return null;
+		}
+
+		final var context = this.handleStateMachine();
+		final int actualReserveSoc = this.config.reserveSoc();
+		final Integer activePowerConstraint = this.calculateActivePowerConstraint(context);
+
+		setValue(this, ControllerEssEmergencyCapacityReserve.ChannelId.DEBUG_TARGET_POWER, context.getTargetPower());
+		setValue(this, ControllerEssEmergencyCapacityReserve.ChannelId.DEBUG_RAMP_POWER, context.getRampPower());
+		setValue(this, ControllerEssEmergencyCapacityReserve.ChannelId.ACTUAL_RESERVE_SOC, actualReserveSoc);
+		setValue(this, ControllerEssEmergencyCapacityReserve.ChannelId.DEBUG_SET_ACTIVE_POWER_LESS_OR_EQUALS,
+				activePowerConstraint);
+
+		if (activePowerConstraint == null) {
+			return null;
+		}
+		return new Limit.LessOrEquals(activePowerConstraint);
 	}
 }

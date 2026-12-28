@@ -1,13 +1,11 @@
 package io.openems.common.websocket;
 
 import static io.openems.common.exceptions.OpenemsError.JSONRPC_UNHANDLED_METHOD;
-import static io.openems.common.utils.JsonrpcUtils.simplifyJsonrpcMessage;
 import static io.openems.common.utils.StringUtils.toShortString;
 import static io.openems.common.websocket.WebsocketUtils.generateWsDataString;
 import static java.util.concurrent.TimeUnit.SECONDS;
 
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
@@ -21,8 +19,8 @@ import io.openems.common.jsonrpc.base.JsonrpcMessage;
 import io.openems.common.jsonrpc.base.JsonrpcNotification;
 import io.openems.common.jsonrpc.base.JsonrpcRequest;
 import io.openems.common.jsonrpc.base.JsonrpcResponse;
-import io.openems.common.jsonrpc.base.JsonrpcResponseError;
 import io.openems.common.jsonrpc.base.JsonrpcResponseSuccess;
+import io.openems.common.utils.ErrorUtils;
 
 /**
  * Handler for WebSocket OnMessage event.
@@ -102,8 +100,7 @@ public final class OnMessageHandler implements Runnable {
 		// ...without timeout
 		responseFuture.whenComplete((r, ex) -> {
 			if (ex != null) {
-				this.handleJsonrpcRequestException(ws, request,
-						ex instanceof CompletionException e ? e.getCause() : ex);
+				this.handleJsonrpcRequestException(ws, request, ex);
 			} else if (r != null) {
 				this.handleJsonrpcRequestResponse(ws, r);
 			} else {
@@ -118,6 +115,8 @@ public final class OnMessageHandler implements Runnable {
 	}
 
 	private void handleJsonrpcRequestException(WebSocket ws, JsonrpcRequest request, Throwable t) {
+		t = ErrorUtils.unpackException(t);
+
 		// Log Error
 		var log = new StringBuilder() //
 				.append("JSON-RPC Error "); //
@@ -143,16 +142,12 @@ public final class OnMessageHandler implements Runnable {
 
 		log //
 				.append("for Request ") //
-				.append(toShortString(simplifyJsonrpcMessage(request), 200));
+				.append(toShortString(request.getFullyQualifiedMethod(), 200));
 		this.logWarn.accept(this.log, log.toString());
 
 		// Get JSON-RPC Response Error
-		this.sendMessage.test(ws, switch (t) {
-		case OpenemsNamedException one //
-			-> new JsonrpcResponseError(request.getId(), one);
-		default //
-			-> new JsonrpcResponseError(request.getId(), t.getMessage());
-		});
+		final var errorResponse = this.onRequest.buildErrorResponse(t, request);
+		this.sendMessage.test(ws, errorResponse);
 	}
 
 	/**

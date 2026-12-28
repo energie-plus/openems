@@ -1,25 +1,28 @@
 package io.openems.edge.controller.evse.single;
 
+import static io.openems.common.test.TestUtils.createDummyClock;
 import static io.openems.edge.controller.evse.TestUtils.createSingleCtrl;
 import static io.openems.edge.evse.api.common.ApplySetPoint.Ability.EMPTY_APPLY_SET_POINT_ABILITY;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import io.openems.edge.common.type.Phase.SingleOrThreePhase;
 import io.openems.edge.evse.api.common.ApplySetPoint;
 
-public class UtilsTest {
+class UtilsTest {
 
 	private static final String CTRL = "ctrlEvseSingle0";
 
 	@Test
-	public void testChargePointThreeVehicleSingle() {
-		var ctrl = createSingleCtrl() //
-				.setId(CTRL) //
+	void testChargePointThreeVehicleSingle() {
+		final var clock = createDummyClock();
+
+		var ctrl = createSingleCtrl(clock) //
+				.setCtrlSingleId(CTRL) //
 				.setChargePointAbilities(b -> b//
 						.setApplySetPoint(new ApplySetPoint.Ability.Ampere(SingleOrThreePhase.THREE_PHASE, 6, 16)) //
-						.setPhaseSwitch(null) //
+						.setPhaseSwitchManual(null) //
 						.setIsEvConnected(false) //
 						.setIsReadyForCharging(false)) //
 				.setElectricVehicleAbilities(b -> b//
@@ -34,12 +37,14 @@ public class UtilsTest {
 	}
 
 	@Test
-	public void testChargePointSingleVehicleSingle() {
-		var ctrl = createSingleCtrl() //
-				.setId(CTRL) //
+	void testChargePointSingleVehicleSingle() {
+		final var clock = createDummyClock();
+
+		var ctrl = createSingleCtrl(clock) //
+				.setCtrlSingleId(CTRL) //
 				.setChargePointAbilities(b -> b//
 						.setApplySetPoint(new ApplySetPoint.Ability.Ampere(SingleOrThreePhase.SINGLE_PHASE, 6, 16)) //
-						.setPhaseSwitch(null) //
+						.setPhaseSwitchManual(null) //
 						.setIsEvConnected(false) //
 						.setIsReadyForCharging(false)) //
 				.setElectricVehicleAbilities(b -> b//
@@ -53,12 +58,14 @@ public class UtilsTest {
 	}
 
 	@Test
-	public void testChargePointThreeVehicleThree() {
-		var ctrl = createSingleCtrl() //
-				.setId(CTRL) //
+	void testChargePointThreeVehicleThree() {
+		final var clock = createDummyClock();
+
+		var ctrl = createSingleCtrl(clock) //
+				.setCtrlSingleId(CTRL) //
 				.setChargePointAbilities(b -> b//
 						.setApplySetPoint(new ApplySetPoint.Ability.Ampere(SingleOrThreePhase.THREE_PHASE, 6, 32)) //
-						.setPhaseSwitch(null) //
+						.setPhaseSwitchManual(null) //
 						.setIsEvConnected(false) //
 						.setIsReadyForCharging(false)) //
 				.setElectricVehicleAbilities(b -> b//
@@ -73,12 +80,14 @@ public class UtilsTest {
 	}
 
 	@Test
-	public void testChargePointSingleVehicleThree() {
-		var ctrl = createSingleCtrl() //
-				.setId(CTRL) //
+	void testChargePointSingleVehicleThree() {
+		final var clock = createDummyClock();
+
+		var ctrl = createSingleCtrl(clock) //
+				.setCtrlSingleId(CTRL) //
 				.setChargePointAbilities(b -> b//
 						.setApplySetPoint(new ApplySetPoint.Ability.Ampere(SingleOrThreePhase.SINGLE_PHASE, 6, 32)) //
-						.setPhaseSwitch(null) //
+						.setPhaseSwitchManual(null) //
 						.setIsEvConnected(false) //
 						.setIsReadyForCharging(false)) //
 				.setElectricVehicleAbilities(b -> b//

@@ -4,9 +4,8 @@ import static io.openems.common.test.TestUtils.createDummyClock;
 
 import java.time.temporal.ChronoUnit;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import io.openems.common.test.DummyConfigurationAdmin;
 import io.openems.common.types.ChannelAddress;
 import io.openems.edge.common.sum.DummySum;
 import io.openems.edge.common.sum.Sum;
@@ -16,7 +15,7 @@ import io.openems.edge.io.api.AnalogOutput.Range;
 import io.openems.edge.io.test.DummyAnalogVoltageOutput;
 import io.openems.edge.timedata.test.DummyTimedata;
 
-public class MyControllerTest {
+class MyControllerTest {
 
 	private static final ChannelAddress DEBUG_SET_OUTPUT_VOLTAGE = new ChannelAddress("analogIo0",
 			"DebugSetOutputVoltage");
@@ -24,10 +23,9 @@ public class MyControllerTest {
 			"DebugSetOutputPercent");
 
 	@Test
-	public void testOff() throws Exception {
+	void testOff() throws Exception {
 		final var clock = createDummyClock();
 		new ControllerTest(new ControllerIoAnalogImpl(clock)) //
-				.addReference("cm", new DummyConfigurationAdmin()) //
 				.addReference("sum", new DummySum()) //
 				.addReference("timedata", new DummyTimedata("timedata0")) //
 				.addReference("analogOutput", new DummyAnalogVoltageOutput("analogIo0")) //
@@ -48,10 +46,9 @@ public class MyControllerTest {
 	}
 
 	@Test
-	public void testOn() throws Exception {
+	void testOn() throws Exception {
 		final var clock = createDummyClock();
 		new ControllerTest(new ControllerIoAnalogImpl(clock)) //
-				.addReference("cm", new DummyConfigurationAdmin()) //
 				.addReference("sum", new DummySum()) //
 				.addReference("timedata", new DummyTimedata("timedata0")) //
 				.addReference("analogOutput", new DummyAnalogVoltageOutput("analogIo0") //
@@ -72,7 +69,6 @@ public class MyControllerTest {
 				.deactivate();
 
 		new ControllerTest(new ControllerIoAnalogImpl(clock)) //
-				.addReference("cm", new DummyConfigurationAdmin()) //
 				.addReference("sum", new DummySum()) //
 				.addReference("timedata", new DummyTimedata("timedata0")) //
 				.addReference("analogOutput", new DummyAnalogVoltageOutput("analogIo0") //
@@ -94,10 +90,9 @@ public class MyControllerTest {
 	}
 
 	@Test
-	public void testAutomatic() throws Exception {
+	void testAutomatic() throws Exception {
 		final var clock = createDummyClock();
 		new ControllerTest(new ControllerIoAnalogImpl(clock)) //
-				.addReference("cm", new DummyConfigurationAdmin()) //
 				.addReference("sum", new DummySum()) //
 				.addReference("timedata", new DummyTimedata("timedata0")) //
 				.addReference("analogOutput", new DummyAnalogVoltageOutput("analogIo0")) //

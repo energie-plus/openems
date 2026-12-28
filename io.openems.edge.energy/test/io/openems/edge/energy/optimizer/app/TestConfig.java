@@ -5,26 +5,47 @@ import static io.openems.common.utils.DateUtils.TIME_FORMATTER;
 import static io.openems.common.utils.DateUtils.toQuarterIndex;
 import static io.openems.common.utils.JsonUtils.buildJsonArray;
 import static io.openems.common.utils.JsonUtils.buildJsonObject;
+import static io.openems.common.utils.JsonUtils.toJsonArray;
 import static io.openems.edge.energy.optimizer.app.AppUtils.period;
+import static io.openems.edge.ess.controller.api.EssMode.CHARGE_FROM_GRID_100;
+import static io.openems.edge.ess.controller.api.EssMode.CHARGE_FROM_GRID_25;
+import static io.openems.edge.ess.controller.api.EssMode.CHARGE_FROM_GRID_50;
+import static io.openems.edge.ess.controller.api.EssMode.CHARGE_FROM_GRID_75;
+import static io.openems.edge.ess.controller.api.EssMode.DELAY_CHARGE;
+import static io.openems.edge.ess.controller.api.EssMode.DELAY_DISCHARGE;
+import static io.openems.edge.ess.controller.api.EssMode.DISCHARGE_CONSUMPTION;
 
 import java.time.LocalTime;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import com.google.gson.JsonArray;
-import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 
 import io.openems.common.utils.JsonUtils;
+import io.openems.edge.controller.ess.single.userevent.EssManualOneShotPayload;
+import io.openems.edge.controller.ess.single.userevent.EssOneShotDirection;
 import io.openems.edge.energy.EnergySchedulerTestUtils;
+import io.openems.edge.ess.controller.api.EssMode;
+import io.openems.edge.evse.api.common.ApplyPhaseSwitch;
+import io.openems.edge.heat.askoma.Mode;
 
 public class TestConfig {
 
 	public static class Grid {
 
+		protected static final JsonObject STANDARD = buildJsonObject() //
+				.addProperty("maxBuyPower", 100000) //
+				.addProperty("maxSellPower", 100000) //
+				.addProperty("maxSellPowerWithBuffer", 100000) //
+				.add("gridBuySoftLimit", buildJsonArray().build()) //
+				.build();
+
 		protected static final JsonObject WITH_DYNAMIC_GRID_LIMIT = buildJsonObject() //
 				.addProperty("maxBuyPower", 100000) //
 				.addProperty("maxSellPower", 100000) //
+				.addProperty("maxSellPowerWithBuffer", 100000) //
 				.add("gridBuySoftLimit", buildJsonArray() //
 						.add(buildJsonObject() //
 								.addProperty("@type", "Task") //
@@ -61,12 +82,77 @@ public class TestConfig {
 
 	public static class Controller {
 
+		protected static final JsonObject ESS_SINGLE = buildJsonObject() //
+				.addProperty("factoryPid", EnergySchedulerTestUtils.Controller.ESS_SINGLE.factoryPid) //
+				.addProperty("id", "ctrlEssSingle0") //
+				.add("source", buildJsonObject() //
+						.addProperty("surplusChargeObjectiveEnabled", true) //
+						.addProperty("isEssChargeFromGridAllowed", true) //
+						.addProperty("isEssDischargeToGridAllowed", true) //
+						.add("limitControllers", buildJsonArray() //
+								.add(buildJsonObject() //
+										.addProperty("factoryPid", "Controller.Ess.EmergencyCapacityReserve") //
+										.addProperty("componentId", "ctrlEmergencyCapacityReserve0") //
+										.addProperty("minSoc", 30) //
+										.addProperty("isEssChargeFromGridAllowed", true) //
+										.build()) //
+								.build()) //
+						.add("setPointControllers", buildJsonArray() //
+								.add(buildJsonObject() //
+										.addProperty("factoryPid", "Controller.Symmetric.Balancing") //
+										.addProperty("componentId", "ctrlBalancing0") //
+										.build()) //
+								.add(buildJsonObject() //
+										.addProperty("factoryPid", "Controller.Ess.GridOptimizedCharge") //
+										.addProperty("componentId", "ctrlGridOptimizedCharge0") //
+										.add("modes", buildJsonArray() //
+												.add(EssMode.LIMIT_CHARGE.name()) //
+												.build()) //
+										.build()) //
+								.add(buildJsonObject() //
+										.addProperty("factoryPid", "Controller.Ess.Time-Of-Use-Tariff") //
+										.addProperty("componentId", "ctrlTimeOfUseTariff0") //
+										.add("modes", Stream.of(//
+												DELAY_DISCHARGE, //
+												CHARGE_FROM_GRID_25, //
+												CHARGE_FROM_GRID_50, //
+												CHARGE_FROM_GRID_75, //
+												CHARGE_FROM_GRID_100) //
+												.map(EssMode::name) //
+												.map(JsonPrimitive::new) //
+												.collect(toJsonArray())) //
+										.build()) //
+								.build()) //
+						.add("internalModesForOptimization", Stream.of(//
+								DELAY_CHARGE, //
+								DISCHARGE_CONSUMPTION)//
+								.map(EssMode::name)//
+								.map(JsonPrimitive::new)//
+								.collect(toJsonArray())) //
+						.add("jsCalendar", buildJsonArray() //
+								.add(buildJsonObject() //
+										.addProperty("@type", "Task") //
+										.addProperty("uid", "11111111-1111-1111-1111-111111111111") //
+										.addProperty("start", "2025-03-17T08:45:00") //
+										.addProperty("duration", "PT4H") //
+										.add("openems.io:payload", buildJsonObject() //
+												.addProperty("class", EssManualOneShotPayload.KEY) //
+												.addProperty("direction", EssOneShotDirection.CHARGE.name()) //
+												.addProperty("power", 4000) //
+												.addProperty("targetSoc", 85) //
+												.build()) //
+										.build()) //
+								.build()) //
+						.build()) //
+				.build();
+
 		protected static final JsonObject ESS_FIX_ACTIVE_POWER = buildJsonObject() //
 				.addProperty("factoryPid", EnergySchedulerTestUtils.Controller.ESS_FIX_ACTIVE_POWER.factoryPid) //
 				.addProperty("id", "ctrlFixActivePower0") //
 				.add("source", buildJsonObject() //
+						.addProperty("mode", "DISCHARGE_ONCE") //
 						.addProperty("power", 1000) //
-						.addProperty("relationship", "EQUALS") //
+						.addProperty("targetSoc", 5) //
 						.build()) //
 				.build();
 
@@ -78,182 +164,97 @@ public class TestConfig {
 						.build()) //
 				.build();
 
-		protected static final JsonObject ESS_EMERGENCY_CAPACITY_RESERVE = buildJsonObject() //
-				.addProperty("factoryPid",
-						EnergySchedulerTestUtils.Controller.ESS_EMERGENCY_CAPACITY_RESERVE.factoryPid) //
-				.addProperty("id", "ctrlEmergencyCapacityReserve0") //
-				.add("source", buildJsonObject() //
-						.addProperty("minSoc", 100) //
-						.build()) //
-				.build();
-
-		protected static final JsonObject ESS_GRID_OPTIMIZED_CHARGE_MANUAL = buildJsonObject() //
-				.addProperty("factoryPid", EnergySchedulerTestUtils.Controller.ESS_GRID_OPTIMIZED_CHARGE.factoryPid)
-				.addProperty("id", "ctrlGridOptimizedCharge0") //
-				.add("source", buildJsonObject() //
+		protected static final JsonObject EVSE_PHASE_SWITCH_MANUAL = buildJsonObject() //
+				.addProperty("direction", ApplyPhaseSwitch.PhaseSwitchDirection.TO_THREE_PHASE) //
+				.add("phaseSwitchAbility", buildJsonObject() //
 						.addProperty("class", "Manual") //
-						.addProperty("targetTime", "13:00") //
 						.build()) //
 				.build();
 
-		protected static final JsonObject ESS_GRID_OPTIMIZED_CHARGE_AUTOMATIC = buildJsonObject() //
-				.addProperty("factoryPid", EnergySchedulerTestUtils.Controller.ESS_GRID_OPTIMIZED_CHARGE.factoryPid)
-				//
-				.addProperty("id", "ctrlGridOptimizedCharge0") //
+		protected static JsonObject buildEvseCluster(EvseParamsBuilder... paramsBuilders) {
+			var paramsAsJson = buildJsonArray();
+			for (var paramsBuilder : paramsBuilders) {
+				paramsAsJson.add(paramsBuilder.build());
+			}
+
+			return buildJsonObject() //
+					.addProperty("factoryPid", EnergySchedulerTestUtils.Controller.EVSE_CLUSTER.factoryPid) //
+					.addProperty("id", "ctrlEvseCluster0") //
+					.add("source", buildJsonObject() //
+							.addProperty("distributionStrategy", "EQUAL_POWER") //
+							.add("params", paramsAsJson.build()) //
+							.build()) //
+					.build();
+		}
+
+		protected static final JsonObject HEAT_ASKOMA = buildJsonObject() //
+				.addProperty("factoryPid", EnergySchedulerTestUtils.Controller.HEAT_ASKOMA.factoryPid) //
+				.addProperty("id", "heat0") //
 				.add("source", buildJsonObject() //
-						.addProperty("class", "Automatic") //
+						.addProperty("defaultMode", Mode.OFF.name()) //
+						.addProperty("maxHeatPower", 3000) //
+						.add("tasks", buildJsonArray() //
+								.add(createTask("10:00:00", "PT2H", Mode.SURPLUS.name())) //
+								.add(createTask("13:00:00", "PT2H", Mode.FAST_HEAT.name())) //
+								.build()) //
 						.build()) //
 				.build();
 
-		protected static final JsonObject ESS_TIME_OF_USE_TARIFF = buildJsonObject() //
-				.addProperty("factoryPid", EnergySchedulerTestUtils.Controller.ESS_TIME_OF_USE_TARIFF.factoryPid) //
-				.addProperty("id", "ctrlEssTimeOfUseTariff0") //
+		protected static final JsonObject BRAIINS_SINGLE = buildJsonObject() //
+				.addProperty("factoryPid", EnergySchedulerTestUtils.Controller.BRAIINS_SINGLE.factoryPid) //
+				.addProperty("id", "ctrlBraiinsSingle0") //
 				.add("source", buildJsonObject() //
-						.addProperty("controlMode", "CHARGE_CONSUMPTION") //
-						.build()) //
-				.build();
-
-		protected static final JsonObject EVSE_CLUSTER_TWO = buildJsonObject() //
-				.addProperty("factoryPid", EnergySchedulerTestUtils.Controller.EVSE_CLUSTER.factoryPid) //
-				.addProperty("id", "ctrlEvseCluster0") //
-				.add("source", buildJsonObject() //
-						.addProperty("distributionStrategy", "EQUAL_POWER") //
-						.add("params", buildJsonArray() //
+						.addProperty("defaultMode", "OFF") //
+						.addProperty("consumptionW", 3000) //
+						.add("tasks", buildJsonArray() //
 								.add(buildJsonObject() //
-										.addProperty("componentId", "ctrlEvseSingle0") //
-										.addProperty("mode", "SURPLUS") //
-										.addProperty("activePower", 0) //
-										.addProperty("sessionEnergy", 0) //
-										.addProperty("sessionEnergyLimit", 10000) //
-										.addProperty("history", "") //
-										.addProperty("phaseSwitching", "DISABLE") //
-										.add("combinedAbilities", buildJsonObject() //
-												.add("chargePointAbilities", buildJsonObject() //
-														.add("applySetPoint", buildJsonObject() //
-																.addProperty("class", "MilliAmpere") //
-																.addProperty("phase", "THREE_PHASE") //
-																.addProperty("min", 6000) //
-																.addProperty("max", 16000) //
-																.build()) //
-														.add("phaseSwitch", JsonNull.INSTANCE) //
-														.addProperty("isEvConnected", true) //
-														.addProperty("isReadyForCharging", true) //
-														.build()) //
-												.add("electricVehicleAbilities", buildJsonObject() //
-														.add("singlePhaseLimit", buildJsonObject() //
-																.addProperty("class", "Watt") //
-																.addProperty("phase", "SINGLE_PHASE") //
-																.addProperty("min", 1380) //
-																.addProperty("max", 7360) //
-																.addProperty("step", 1) //
-																.build()) //
-														.add("threePhaseLimit", buildJsonObject() //
-																.addProperty("class", "Watt") //
-																.addProperty("phase", "THREE_PHASE") //
-																.addProperty("min", 4140) //
-																.addProperty("max", 11040) //
-																.addProperty("step", 1) //
-																.build()) //
-														.addProperty("capacity", 64000) //
-														.addProperty("canInterrupt", true) //
-														.build()) //
-												.addProperty("isReadyForCharging", true) //
-												.add("applySetPoint", buildJsonObject() //
-														.addProperty("class", "Watt") //
-														.addProperty("phase", "THREE_PHASE") //
-														.addProperty("min", 4140) //
-														.addProperty("max", 11040) //
-														.addProperty("step", 1) //
-														.build()) //
-												.add("phaseSwitch", JsonNull.INSTANCE) //
-												.build()) //
-										.add("tasks", buildJsonArray() //
-												.build()) //
-										.build()) //
-								.add(buildJsonObject() //
-										.addProperty("componentId", "ctrlEvseSingle1") //
-										.addProperty("mode", "ZERO") //
-										.addProperty("activePower", 0) //
-										.addProperty("sessionEnergy", 0) //
-										.addProperty("sessionEnergyLimit", 0) //
-										.addProperty("history", "") //
-										.addProperty("phaseSwitching", "DISABLE") //
-										.add("combinedAbilities", buildJsonObject() //
-												.add("chargePointAbilities", buildJsonObject() //
-														.add("applySetPoint", buildJsonObject() //
-																.addProperty("class", "MilliAmpere") //
-																.addProperty("phase", "THREE_PHASE") //
-																.addProperty("min", 6000) //
-																.addProperty("max", 16000) //
-																.build()) //
-														.add("phaseSwitch", JsonNull.INSTANCE) //
-														.addProperty("isEvConnected", true) //
-														.addProperty("isReadyForCharging", true) //
-														.build()) //
-												.add("electricVehicleAbilities", buildJsonObject() //
-														.add("singlePhaseLimit", buildJsonObject() //
-																.addProperty("class", "Watt") //
-																.addProperty("phase", "SINGLE_PHASE") //
-																.addProperty("min", 1380) //
-																.addProperty("max", 7360) //
-																.addProperty("step", 1) //
-																.build()) //
-														.add("threePhaseLimit", buildJsonObject() //
-																.addProperty("class", "Watt") //
-																.addProperty("phase", "THREE_PHASE") //
-																.addProperty("min", 4140) //
-																.addProperty("max", 11040) //
-																.addProperty("step", 1) //
-																.build()) //
-														.addProperty("capacity", 50000) //
-														.addProperty("canInterrupt", true) //
-														.build()) //
-												.addProperty("isReadyForCharging", true) //
-												.add("applySetPoint", buildJsonObject() //
-														.addProperty("class", "Watt") //
-														.addProperty("phase", "THREE_PHASE") //
-														.addProperty("min", 4140) //
-														.addProperty("max", 11040) //
-														.addProperty("step", 1) //
-														.build()) //
-												.add("phaseSwitch", JsonNull.INSTANCE) //
-												.build()) //
-										.add("tasks", buildJsonArray() //
+										.addProperty("@type", "Task") //
+										.addProperty("start", "13:00:00") //
+										.addProperty("duration", "PT2H") //
+										.add("recurrenceRules", buildJsonArray() //
 												.add(buildJsonObject() //
-														.addProperty("@type", "Task") //
-														.addProperty("start", "13:00:00") //
-														.addProperty("duration", "PT2H") //
-														.add("recurrenceRules", buildJsonArray() //
-																.add(buildJsonObject() //
-																		.addProperty("frequency", "daily") //
-																		.build())
-																.build())
-														.add("openems.io:payload", buildJsonObject() //
-																.addProperty("class", "Manual") //
-																.addProperty("mode", "FORCE") //
-																.build())
-														.build())
+														.addProperty("frequency", "daily") //
+														.build()) //
+												.build()) //
+										.add("openems.io:payload", buildJsonObject() //
+												.addProperty("class", "Manual") //
+												.addProperty("mode", "ON") //
 												.build()) //
 										.build()) //
 								.build()) //
 						.build()) //
 				.build();
+	}
 
+	private static JsonObject createTask(String start, String duration, String mode) {
+		return buildJsonObject() //
+				.addProperty("@type", "Task") //
+				.addProperty("start", start) //
+				.addProperty("duration", duration) //
+				.add("recurrenceRules", buildJsonArray() //
+						.add(buildJsonObject() //
+								.addProperty("frequency", "daily") //
+								.build()) //
+						.build()) //
+				.add("openems.io:payload", buildJsonObject() //
+						.addProperty("mode", mode) //
+						.build()) //
+				.build();
 	}
 
 	public static class Periods {
 
 		protected static JsonArray getTestData() {
 			var startTimeDayOne = LocalTime.of(0, 0);
-			var prodDayOne = ProductionTestData.PRODUCTION_WINTER_CLEAR;
+			var prodDayOne = ProductionTestData.PRODUCTION_WINTER_SNOW;
 			var consDayOne = ConsumptionTestData.CONSUMPTION;
-			var gridBuyPricesDayOne = GridBuyPricesTestData.PRICES_TIBBER_WINTER_CLEAR;
+			var gridBuyPricesDayOne = GridBuyPricesTestData.PRICES_TIBBER_DUNKELFLAUTE;
 			var gridSellPricesDayOne = GridSellPricesTestData.PRICES_CONSTANT;
 
 			var endTimeDayTwo = LocalTime.of(23, 45);
-			var prodDayTwo = ProductionTestData.PRODUCTION_WINTER_CLEAR;
+			var prodDayTwo = ProductionTestData.PRODUCTION_SUMMER_CLEAR;
 			var consDayTwo = ConsumptionTestData.CONSUMPTION;
-			var gridBuyPricesDayTwo = GridBuyPricesTestData.PRICES_TIBBER_WINTER_CLEAR;
+			var gridBuyPricesDayTwo = GridBuyPricesTestData.PRICES_TIBBER_SUMMER_CLEAR;
 			var gridSellPricesDayTwo = GridSellPricesTestData.PRICES_CONSTANT;
 
 			var dayOneStream = IntStream.range(toQuarterIndex(startTimeDayOne), QUARTERS_PER_DAY)//

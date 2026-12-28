@@ -7,6 +7,7 @@ import com.google.common.collect.ImmutableSortedMap;
 import com.google.gson.JsonObject;
 
 import io.openems.edge.common.component.OpenemsComponent;
+import io.openems.edge.common.event.EdgeEventConstants;
 import io.openems.edge.controller.api.Controller;
 import io.openems.edge.energy.api.EnergySchedulable;
 import io.openems.edge.energy.api.EnergyScheduler;
@@ -94,7 +95,7 @@ public sealed interface EnergyScheduleHandler permits WithDifferentModes, WithOn
 		 * 
 		 * @return the {@link Modes}
 		 */
-		public Modes<?> modes();
+		public Modes<?, ?> modes();
 
 		/**
 		 * Generates {@link InitialPopulation} for this
@@ -117,6 +118,20 @@ public sealed interface EnergyScheduleHandler permits WithDifferentModes, WithOn
 		public int preProcessPeriod(GlobalOptimizationContext.Period period, GlobalScheduleContext gsc, int modeIndex);
 
 		/**
+		 * Simulates a Mode for one Period of a Schedule; at
+		 * {@link EdgeEventConstants#TOPIC_CYCLE_BEFORE_CONTROLLERS}.
+		 *
+		 * @param period    the {@link GlobalOptimizationContext.Period}
+		 * @param gsc       the {@link GlobalScheduleContext}
+		 * @param csc       the ControllerScheduleContext
+		 * @param ef        the {@link EnergyFlow.Model}
+		 * @param modeIndex the index of the simulated Mode; -1 if no Mode is available
+		 * @param fitness   the {@link Fitness.Builder} result
+		 */
+		public void simulateBeforeControllers(GlobalOptimizationContext.Period period, GlobalScheduleContext gsc,
+				Object csc, EnergyFlow.Model ef, int modeIndex, Fitness.Builder fitness);
+
+		/**
 		 * Simulates a Mode for one Period of a Schedule.
 		 *
 		 * @param period     the {@link GlobalOptimizationContext.Period}
@@ -130,6 +145,20 @@ public sealed interface EnergyScheduleHandler permits WithDifferentModes, WithOn
 		 */
 		public int simulate(GlobalOptimizationContext.Period period, GlobalScheduleContext gsc, Object csc,
 				EnergyFlow.Model ef, int modeIndex, Fitness.Builder fitness, boolean isFinalRun);
+
+		/**
+		 * Evaluates one simulated period, adjusting fitness as needed.
+		 *
+		 * @param period     the {@link GlobalOptimizationContext.Period}
+		 * @param gsc        the {@link GlobalScheduleContext}
+		 * @param csc        the ControllerScheduleContext
+		 * @param ef         the {@link EnergyFlow}
+		 * @param modeIndex  the index of the simulated Mode; -1 if no Mode is available
+		 * @param fitness    the {@link Fitness.Builder} result
+		 * @param isFinalRun is this the final simulation run?
+		 */
+		public void evaluate(GlobalOptimizationContext.Period period, GlobalScheduleContext gsc, Object csc,
+				EnergyFlow ef, int modeIndex, Fitness.Builder fitness, boolean isFinalRun);
 
 		/**
 		 * Applies a new Schedule.
@@ -159,6 +188,19 @@ public sealed interface EnergyScheduleHandler permits WithDifferentModes, WithOn
 		}
 
 		/**
+		 * Simulates a Period of a Schedule; at
+		 * {@link EdgeEventConstants#TOPIC_CYCLE_BEFORE_CONTROLLERS}.
+		 *
+		 * @param period  the {@link GlobalOptimizationContext.Period}
+		 * @param gsc     the {@link GlobalScheduleContext}
+		 * @param csc     the ControllerScheduleContext
+		 * @param ef      the {@link EnergyFlow.Model}
+		 * @param fitness the {@link Fitness.Builder} result
+		 */
+		public void simulateBeforeControllers(GlobalOptimizationContext.Period period, GlobalScheduleContext gsc,
+				Object csc, EnergyFlow.Model ef, Fitness.Builder fitness);
+
+		/**
 		 * Simulates one Period of a Schedule.
 		 * 
 		 * @param period  the {@link GlobalOptimizationContext.Period}
@@ -169,6 +211,18 @@ public sealed interface EnergyScheduleHandler permits WithDifferentModes, WithOn
 		 */
 		public void simulate(GlobalOptimizationContext.Period period, GlobalScheduleContext gsc, Object csc,
 				EnergyFlow.Model ef, Fitness.Builder fitness);
+
+		/**
+		 * Evaluates one simulated period, adjusting fitness as needed.
+		 *
+		 * @param period  the {@link GlobalOptimizationContext.Period}
+		 * @param gsc     the {@link GlobalScheduleContext}
+		 * @param csc     the ControllerScheduleContext
+		 * @param ef      the final {@link EnergyFlow}
+		 * @param fitness the {@link Fitness.Builder} result
+		 */
+		public void evaluate(GlobalOptimizationContext.Period period, GlobalScheduleContext gsc, Object csc,
+				EnergyFlow ef, Fitness.Builder fitness);
 
 		/**
 		 * Applies a new Schedule.

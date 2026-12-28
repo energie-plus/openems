@@ -1,7 +1,7 @@
 package io.openems.edge.edge2edge.common;
 
-import static io.openems.edge.bridge.modbus.api.ElementToChannelConverter.DIRECT_1_TO_1;
-import static io.openems.edge.bridge.modbus.api.ElementToChannelConverter.SET_NULL_FOR_DEFAULT;
+import static io.openems.edge.bridge.modbus.api.ElementToChannelConverters.DIRECT_1_TO_1;
+import static io.openems.edge.bridge.modbus.api.ElementToChannelConverters.SET_NULL_FOR_DEFAULT;
 import static io.openems.edge.bridge.modbus.api.ModbusUtils.readElementOnce;
 import static io.openems.edge.bridge.modbus.api.ModbusUtils.FunctionCode.FC3;
 import static java.util.concurrent.CompletableFuture.completedFuture;
@@ -33,6 +33,7 @@ import io.openems.edge.bridge.modbus.api.element.DummyRegisterElement;
 import io.openems.edge.bridge.modbus.api.element.FloatDoublewordElement;
 import io.openems.edge.bridge.modbus.api.element.FloatQuadruplewordElement;
 import io.openems.edge.bridge.modbus.api.element.ModbusElement;
+import io.openems.edge.bridge.modbus.api.element.SignedWordElement;
 import io.openems.edge.bridge.modbus.api.element.StringWordElement;
 import io.openems.edge.bridge.modbus.api.element.UnsignedDoublewordElement;
 import io.openems.edge.bridge.modbus.api.element.UnsignedQuadruplewordElement;
@@ -44,6 +45,7 @@ import io.openems.edge.common.modbusslave.ModbusRecord;
 import io.openems.edge.common.modbusslave.ModbusRecordChannel;
 import io.openems.edge.common.modbusslave.ModbusRecordFloat32;
 import io.openems.edge.common.modbusslave.ModbusRecordFloat64;
+import io.openems.edge.common.modbusslave.ModbusRecordInt16;
 import io.openems.edge.common.modbusslave.ModbusRecordUint16;
 import io.openems.edge.common.modbusslave.ModbusRecordUint32;
 import io.openems.edge.common.modbusslave.ModbusRecordUint64;
@@ -103,7 +105,7 @@ public abstract class AbstractEdge2Edge extends AbstractOpenemsModbusComponent
 									}
 
 									// Found Component Block -> read each nature block
-									this.readNatureBlocks(startAddress).whenComplete((ignore, e2) -> {
+									this.readNatureBlocks(startAddress).whenComplete((_, e2) -> {
 										if (e2 != null) {
 											this._setMappingRemoteProtocolFault(true);
 											// TODO restart with timeout finding the component block on exception
@@ -357,6 +359,7 @@ public abstract class AbstractEdge2Edge extends AbstractOpenemsModbusComponent
 	protected static ModbusElement generateModbusElement(ModbusType type, int address) {
 		return switch (type) {
 		case ENUM16, UINT16 -> new UnsignedWordElement(address);
+		case INT16 -> new SignedWordElement(address);
 		case UINT32 -> new UnsignedDoublewordElement(address);
 		case UINT64 -> new UnsignedQuadruplewordElement(address);
 		case FLOAT32 -> new FloatDoublewordElement(address);
@@ -377,6 +380,7 @@ public abstract class AbstractEdge2Edge extends AbstractOpenemsModbusComponent
 		case FLOAT64 -> SET_NULL_FOR_DEFAULT(ModbusRecordFloat64.UNDEFINED_VALUE);
 		case STRING16 -> DIRECT_1_TO_1; // TODO
 		case ENUM16, UINT16 -> SET_NULL_FOR_DEFAULT(ModbusRecordUint16.UNDEFINED_VALUE);
+		case INT16 -> SET_NULL_FOR_DEFAULT(ModbusRecordInt16.UNDEFINED_VALUE);
 		case UINT32 -> SET_NULL_FOR_DEFAULT(ModbusRecordUint32.UNDEFINED_VALUE);
 		case UINT64 -> SET_NULL_FOR_DEFAULT(ModbusRecordUint64.UNDEFINED_VALUE);
 		};
@@ -406,8 +410,9 @@ public abstract class AbstractEdge2Edge extends AbstractOpenemsModbusComponent
 		}
 		this.modbusProtocol.addTask(//
 				new FC3ReadRegistersTask(//
-						elements.peekFirst().startAddress, Priority.HIGH,
-						elements.toArray(new ModbusElement[elements.size()])));
+						elements.peekFirst().startAddress, //
+						Priority.HIGH, //
+						elements.toArray(ModbusElement[]::new)));
 	}
 
 	/**
@@ -422,7 +427,7 @@ public abstract class AbstractEdge2Edge extends AbstractOpenemsModbusComponent
 		}
 		this.modbusProtocol.addTask(//
 				new FC16WriteRegistersTask(//
-						elements.peekFirst().startAddress, elements.toArray(new ModbusElement[elements.size()])));
+						elements.peekFirst().startAddress, elements.toArray(ModbusElement[]::new)));
 	}
 
 	/**

@@ -1,6 +1,7 @@
 package io.openems.common.channel;
 
 import java.util.HashSet;
+import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.function.Function;
 import java.util.stream.DoubleStream;
@@ -279,6 +280,12 @@ public enum Unit {
 	// ##########
 
 	/**
+	 * Unit of Energy Price, e.g. [€/kWh]. (see Meta.ChannelId#CURRENCY).
+	 */
+	// TODO symbol should incorporate actual Currency
+	MONEY_PER_KILOWATT_HOUR("€/kWh"),
+
+	/**
 	 * Unit of Energy Price, e.g. [€/MWh]. (see Meta.ChannelId#CURRENCY).
 	 */
 	// TODO symbol should incorporate actual Currency
@@ -330,6 +337,11 @@ public enum Unit {
 	 * Unit of Time [s].
 	 */
 	SECONDS("sec"),
+
+	/**
+	 * Unit of Unix timestamp in seconds since epoch.
+	 */
+	UNIX_TIMESTAMP_SECONDS("unix-sec"),
 
 	/**
 	 * Unit of Time [ms].
@@ -428,7 +440,32 @@ public enum Unit {
 	 */
 	MIKROSIEMENS_PER_CENTIMETRE("µS/cm"),
 
+	// ##########
+	// Space
+	// ##########
+
+	/**
+	 * Unit of a byte.
+	 */
+	BYTE("B"),
+
+	/**
+	 * Unit of a kilobyte.
+	 */
+	KILOBYTE("kB"),
+
 	;
+
+	/**
+	 * This map contains all symbols that were changed at some time. It's important
+	 * to add changed symbols here to ensure that the communication between master
+	 * and slave works correctly when there is a version mismatch. The key is the
+	 * old symbol and the value is the new one.
+	 */
+	private static final Map<String, Unit> CHANGED_SYMBOL_MAPPING = Map.of(//
+			"C", Unit.DEGREE_CELSIUS, //
+			"dC", Unit.DEZIDEGREE_CELSIUS //
+	);
 
 	public final String symbol;
 	public final Unit baseUnit;
@@ -502,18 +539,18 @@ public enum Unit {
 		case NONE -> //
 			value.toString();
 
-		case AMPERE, DECIMAL_DEGREE, DEGREE_CELSIUS, DEZIDEGREE_CELSIUS, MONEY_PER_MEGAWATT_HOUR, HERTZ, MILLIAMPERE,
-				MICROAMPERE, MILLIHERTZ, MILLIVOLT, MICROVOLT, PERCENT, VOLT, VOLT_AMPERE, VOLT_AMPERE_REACTIVE, WATT,
-				KILOWATT, MILLIWATT, WATT_HOURS, OHM, KILOOHM, SECONDS, AMPERE_HOURS, HOUR, CUMULATED_SECONDS,
-				KILOAMPERE_HOURS, KILOVOLT_AMPERE, KILOVOLT_AMPERE_REACTIVE, KILOVOLT_AMPERE_REACTIVE_HOURS,
-				KILOWATT_HOURS, MICROOHM, MILLIAMPERE_HOURS, MILLIOHM, MILLISECONDS, MINUTE, THOUSANDTH,
-				VOLT_AMPERE_HOURS, VOLT_AMPERE_REACTIVE_HOURS, WATT_HOURS_BY_WATT_PEAK, CUMULATED_WATT_HOURS, BAR,
-				MILLIBAR, TENTHOUSANDTH, DEZIAMPERE, DEZIVOLT, GRAMS_PER_CUBIC_METER, PARTS_PER_MILLION, KILOJOULE,
-				KILOJOULES_PER_KILOGRAM, MILLILITER_PER_MINUTE, MIKROSIEMENS_PER_CENTIMETRE, PERCENT_VN, PROMILLE_VN,
-				PERCENT_PN, PROMILLE_PN, PERCENT_PN_PER_SECOND, PROMILLE_PN_PER_SECOND, PERCENT_PER_HERTZ,
-				PROMILLE_PER_HERTZ, PERCENT_LN_PER_SECOND, PROMILLE_LN_PER_SECOND, QMAX_PER_PERCENT_VN,
-				QMAX_PER_DECIPERCENT_VN, QMAX_PER_PERCENT_PN, QMAX_PER_DECIPERCENT_PN, PERCENT_PN_PER_MINUTE,
-				PROMILLE_PN_PER_MINUTE -> //
+		case AMPERE, DECIMAL_DEGREE, DEGREE_CELSIUS, DEZIDEGREE_CELSIUS, MONEY_PER_MEGAWATT_HOUR,
+				MONEY_PER_KILOWATT_HOUR, HERTZ, MILLIAMPERE, MICROAMPERE, MILLIHERTZ, MILLIVOLT, MICROVOLT, PERCENT,
+				VOLT, VOLT_AMPERE, VOLT_AMPERE_REACTIVE, WATT, KILOWATT, MILLIWATT, WATT_HOURS, OHM, KILOOHM, SECONDS,
+				UNIX_TIMESTAMP_SECONDS, AMPERE_HOURS, HOUR, CUMULATED_SECONDS, KILOAMPERE_HOURS, KILOVOLT_AMPERE,
+				KILOVOLT_AMPERE_REACTIVE, KILOVOLT_AMPERE_REACTIVE_HOURS, KILOWATT_HOURS, MICROOHM, MILLIAMPERE_HOURS,
+				MILLIOHM, MILLISECONDS, MINUTE, THOUSANDTH, VOLT_AMPERE_HOURS, VOLT_AMPERE_REACTIVE_HOURS,
+				WATT_HOURS_BY_WATT_PEAK, CUMULATED_WATT_HOURS, BAR, MILLIBAR, TENTHOUSANDTH, DEZIAMPERE, DEZIVOLT,
+				GRAMS_PER_CUBIC_METER, PARTS_PER_MILLION, KILOJOULE, KILOJOULES_PER_KILOGRAM, MILLILITER_PER_MINUTE,
+				MIKROSIEMENS_PER_CENTIMETRE, PERCENT_VN, PROMILLE_VN, PERCENT_PN, PROMILLE_PN, PERCENT_PN_PER_SECOND,
+				PROMILLE_PN_PER_SECOND, PERCENT_PER_HERTZ, PROMILLE_PER_HERTZ, PERCENT_LN_PER_SECOND,
+				PROMILLE_LN_PER_SECOND, QMAX_PER_PERCENT_VN, QMAX_PER_DECIPERCENT_VN, QMAX_PER_PERCENT_PN,
+				QMAX_PER_DECIPERCENT_PN, PERCENT_PN_PER_MINUTE, PROMILLE_PN_PER_MINUTE, BYTE, KILOBYTE -> //
 			value + " " + this.symbol;
 
 		case ON_OFF -> //
@@ -538,7 +575,7 @@ public enum Unit {
 		return Stream.of(Unit.values()) //
 				.filter(u -> u.symbol.equals(symbol)) //
 				.findFirst() //
-				.orElse(defaultUnit);
+				.orElseGet(() -> CHANGED_SYMBOL_MAPPING.getOrDefault(symbol, defaultUnit));
 	}
 
 	/**

@@ -3,8 +3,8 @@ package io.openems.edge.app.integratedsystem;
 import static io.openems.edge.common.test.DummyUser.DUMMY_ADMIN;
 import static io.openems.edge.core.appmanager.AssertOpenemsAppPropertyDefinition.assertPropertyDefaultValue;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import io.openems.common.jsonrpc.type.DeleteComponentConfig;
 import io.openems.common.utils.JsonUtils;
@@ -24,7 +24,7 @@ public class TestFeneconHome30DefaultRelays {
 
 	private AppManagerTestBundle appManagerTestBundle;
 
-	@Before
+	@BeforeEach
 	public void beforeEach() throws Exception {
 		this.appManagerTestBundle = new AppManagerTestBundle(null, null, t -> {
 			return Apps.of(t, //
@@ -98,7 +98,7 @@ public class TestFeneconHome30DefaultRelays {
 
 	private final OpenemsAppInstance createFullHomeWithDummyIo() throws Exception {
 		final var instance = TestFeneconHome30.createFullHome30(this.appManagerTestBundle, DUMMY_ADMIN);
-		this.appManagerTestBundle.componentManger.handleDeleteComponentConfigRequest(DUMMY_ADMIN,
+		this.appManagerTestBundle.componentManger.handleDeleteComponentConfigRequestGuarded(DUMMY_ADMIN,
 				new DeleteComponentConfig.Request("io0"));
 		final var dummyRelay = new DummyCustomInputOutput("io0", "RELAY", 1, 8);
 		this.appManagerTestBundle.cm.getOrCreateEmptyConfiguration(dummyRelay.id());

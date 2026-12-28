@@ -2,7 +2,7 @@ package io.openems.edge.app.integratedsystem.fenecon.commercial;
 
 import static io.openems.edge.app.common.props.CommonProps.alias;
 import static io.openems.edge.app.common.props.CommonProps.defaultDef;
-import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.battery;
+import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.batteryAndIo;
 import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.charger;
 import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.ctrlEmergencyCapacityReserve;
 import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.ctrlEssSurplusFeedToGrid;
@@ -15,14 +15,17 @@ import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.essLimi
 import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.getGpioId;
 import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.gridMeter;
 import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.gridOptimizedCharge;
-import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.io;
+import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.isHardwareInstalledForMasterBox;
+import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.isStateLedCompatible;
 import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.modbusExternal;
 import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.modbusForExternalMeters;
 import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.modbusInternal;
+import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.power;
 import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.predictionDefault;
 import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.predictionUnmanagedConsumption;
 import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.prepareBatteryExtension;
 import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.sohCycle;
+import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.stateLed;
 import static io.openems.edge.app.integratedsystem.IntegratedSystemProps.ctRatioFirst;
 import static io.openems.edge.app.integratedsystem.IntegratedSystemProps.emergencyReserveEnabled;
 import static io.openems.edge.app.integratedsystem.IntegratedSystemProps.emergencyReserveSoc;
@@ -33,9 +36,11 @@ import static io.openems.edge.app.integratedsystem.IntegratedSystemProps.hasEmer
 import static io.openems.edge.app.integratedsystem.IntegratedSystemProps.hasEssLimiter14a;
 import static io.openems.edge.app.integratedsystem.IntegratedSystemProps.safetyCountry;
 import static io.openems.edge.app.integratedsystem.IntegratedSystemProps.shadowManagementDisabled;
+import static io.openems.edge.app.integratedsystem.fenecon.commercial.FeneconCommercialComponents.batteryInverterWithLowPrioritySmartControlMode;
 import static io.openems.edge.app.integratedsystem.fenecon.commercial.FeneconCommercialComponents.genset;
 import static io.openems.edge.app.integratedsystem.fenecon.commercial.FeneconCommercialComponents.stsBox;
 import static io.openems.edge.app.integratedsystem.fenecon.commercial.FeneconCommercialProps.gensetChargeSocEnd;
+import static io.openems.edge.app.integratedsystem.fenecon.commercial.FeneconCommercialProps.gensetChargeSocGroup;
 import static io.openems.edge.app.integratedsystem.fenecon.commercial.FeneconCommercialProps.gensetChargeSocStart;
 import static io.openems.edge.app.integratedsystem.fenecon.commercial.FeneconCommercialProps.gensetEnableCharge;
 import static io.openems.edge.app.integratedsystem.fenecon.commercial.FeneconCommercialProps.gensetMaxPower;
@@ -48,7 +53,6 @@ import static io.openems.edge.app.integratedsystem.fenecon.commercial.FeneconCom
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Function;
@@ -72,9 +76,9 @@ import io.openems.common.session.Language;
 import io.openems.common.session.Role;
 import io.openems.common.types.EdgeConfig;
 import io.openems.common.utils.FunctionUtils;
+import io.openems.edge.app.enums.AppSafetyCountry;
 import io.openems.edge.app.enums.ExternalLimitationType;
 import io.openems.edge.app.enums.GridCode;
-import io.openems.edge.app.enums.SafetyCountry;
 import io.openems.edge.app.integratedsystem.FeneconHomeComponents;
 import io.openems.edge.app.integratedsystem.GoodWeGridMeterCategory;
 import io.openems.edge.app.integratedsystem.IntegratedSystemProps;
@@ -96,7 +100,6 @@ import io.openems.edge.core.appmanager.Type;
 import io.openems.edge.core.appmanager.Type.Parameter.BundleParameter;
 import io.openems.edge.core.appmanager.dependency.Tasks;
 import io.openems.edge.core.appmanager.dependency.aggregatetask.ComponentDef;
-import io.openems.edge.core.appmanager.dependency.aggregatetask.ComponentProperties;
 import io.openems.edge.core.appmanager.dependency.aggregatetask.SchedulerByCentralOrderConfiguration;
 import io.openems.edge.core.appmanager.formly.Exp;
 import io.openems.edge.core.appmanager.formly.JsonFormlyUtil;
@@ -113,10 +116,9 @@ public class FeneconCommercial50Gen3 extends
 				.setRequired(true))), //
 
 		GRID_CODE(AppDef.copyOfGeneric(gridCode(), def -> def//
-				.wrapField((app, property, l, parameter, field) -> {
-					field.onlyShowIf(Exp.currentModelValue(SAFETY_COUNTRY)//
-							.equal(Exp.staticValue(SafetyCountry.GERMANY)));
-				}))),
+				.wrapField((_, _, _, _, field) -> field//
+						.onlyShowIf(Exp.currentModelValue(SAFETY_COUNTRY)//
+								.equal(Exp.staticValue(AppSafetyCountry.GERMANY)))))),
 
 		LINK_FEED_IN(feedInLink()), //
 		FEED_IN_TYPE(IntegratedSystemProps.externalLimitationType()), //
@@ -126,9 +128,8 @@ public class FeneconCommercial50Gen3 extends
 		@Deprecated
 		MAX_FEED_IN_POWER(defaultDef()), //
 		FEED_IN_SETTING(AppDef.copyOfGeneric(feedInSetting(), def -> {
-			def.wrapField((app, property, l, parameter, field) -> {
-				field.onlyShowIf(Exp.currentModelValue(GRID_CODE).notEqual(Exp.staticValue(GridCode.VDE_4110)));
-			});
+			def.wrapField((_, _, _, _, field) -> field//
+					.onlyShowIf(Exp.currentModelValue(GRID_CODE).notEqual(Exp.staticValue(GridCode.VDE_4110))));
 		})), //
 
 		NA_PROTECTION_ENABLED(IntegratedSystemProps.naProtectionEnabled()), //
@@ -139,20 +140,22 @@ public class FeneconCommercial50Gen3 extends
 
 		HAS_EMERGENCY_RESERVE(hasEmergencyReserve()), //
 
-		IS_GENSET_INSTALLED(isGensetInstalled(HAS_EMERGENCY_RESERVE)),
-		EMERGENCY_RESERVE_ENABLED(emergencyReserveEnabled(HAS_EMERGENCY_RESERVE)), //
-		EMERGENCY_RESERVE_SOC(emergencyReserveSoc(EMERGENCY_RESERVE_ENABLED)), //
+		IS_GENSET_INSTALLED(isGensetInstalled(HAS_EMERGENCY_RESERVE)), //
 		GENSET_ID(AppDef.componentId("meter1") //
-				.wrapField((app, property, l, parameter, field) -> {
-					field.onlyShowIf(Exp.currentModelValue(IS_GENSET_INSTALLED).notNull());
-				})), //
+				.wrapField((_, _, _, _, field) -> field//
+						.onlyShowIf(Exp.currentModelValue(IS_GENSET_INSTALLED).notNull()))), //
 		GENSET_RATED_POWER(gensetRatedPower(IS_GENSET_INSTALLED)), //
 		GENSET_PREHEATING_TIME(gensetPreheatingTime(IS_GENSET_INSTALLED)), //
 		GENSET_RUN_TIME(gensetRunTime(IS_GENSET_INSTALLED)), //
 		GENSET_ENABLE_CHARGE(gensetEnableCharge(IS_GENSET_INSTALLED)), //
 		GENSET_MAX_POWER(gensetMaxPower(GENSET_ENABLE_CHARGE)), //
-		GENSET_CHARGE_SOC_START(gensetChargeSocStart(GENSET_ENABLE_CHARGE)), //
-		GENSET_CHARGE_SOC_END(gensetChargeSocEnd(GENSET_ENABLE_CHARGE)), //
+		GENSET_CHARGE_SOC_START(gensetChargeSocStart()), //
+		GENSET_CHARGE_SOC_END(gensetChargeSocEnd()), //
+		GENSET_CHARGE_SOC_GROUP(
+				gensetChargeSocGroup(GENSET_ENABLE_CHARGE, GENSET_CHARGE_SOC_START, GENSET_CHARGE_SOC_END)), //
+		EMERGENCY_RESERVE_ENABLED(emergencyReserveEnabled(HAS_EMERGENCY_RESERVE)), //
+		EMERGENCY_RESERVE_SOC(emergencyReserveSoc(EMERGENCY_RESERVE_ENABLED, GENSET_CHARGE_SOC_START,
+				IS_GENSET_INSTALLED, GENSET_ENABLE_CHARGE)), //
 
 		SHADOW_MANAGEMENT_DISABLED(shadowManagementDisabled()) //
 		;
@@ -181,8 +184,8 @@ public class FeneconCommercial50Gen3 extends
 	}
 
 	private static final int MAX_NUMBER_OF_MPPT = 4;
-	private static final IntFunction<String> HAS_MPPT = value -> "HAS_MPPT_" + (value + 1);
-	private static final IntFunction<String> MPPT_ALIAS = value -> "ALIAS_MPPT_" + (value + 1);
+	private static final IntFunction<String> HAS_MPPT = v -> "HAS_MPPT_" + (v + 1);
+	private static final IntFunction<String> MPPT_ALIAS = v -> "ALIAS_MPPT_" + (v + 1);
 
 	private final Map<String, PropertyParent> pvDefs = new TreeMap<>();
 	private final Map<String, PropertyParent> goodWeDefs = getExtendedGoodWeProperties().entrySet().stream() //
@@ -211,11 +214,10 @@ public class FeneconCommercial50Gen3 extends
 			final var pvAlias = new ParentPropertyImpl(MPPT_ALIAS.apply(i),
 					AppDef.copyOfGeneric(defaultDef(), def -> def //
 							.setTranslatedLabel("App.IntegratedSystem.mpptAlias.label", oneBased) //
-							.setDefaultValueString((app, property, l, parameter) -> TranslationUtil.getTranslation(
+							.setDefaultValueString((_, _, _, parameter) -> TranslationUtil.getTranslation(
 									parameter.bundle(), "App.IntegratedSystem.mpptAlias.alias", oneBased)) //
-							.setField(JsonFormlyUtil::buildInputFromNameable, (app, property, l, parameter, field) -> {
-								field.onlyShowIf(Exp.currentModelValue(hasPv).notNull());
-							}) //
+							.setField(JsonFormlyUtil::buildInputFromNameable, (_, _, _, _, field) -> field //
+									.onlyShowIf(Exp.currentModelValue(hasPv).notNull())) //
 					));
 
 			this.pvDefs.put(hasPv.name(), hasPv);
@@ -252,10 +254,10 @@ public class FeneconCommercial50Gen3 extends
 			final var gridMeterId = "meter0";
 			final var stsBoxId = "stsBox0";
 
-			final var safetyCountry = this.getEnum(p, SafetyCountry.class, Property.SAFETY_COUNTRY);
+			final var safetyCountry = this.getEnum(p, AppSafetyCountry.class, Property.SAFETY_COUNTRY);
 
 			GridCode gridCode = null;
-			if (safetyCountry == SafetyCountry.GERMANY) {
+			if (safetyCountry == AppSafetyCountry.GERMANY) {
 				gridCode = this.getEnum(p, GridCode.class, Property.GRID_CODE);
 			}
 
@@ -279,7 +281,7 @@ public class FeneconCommercial50Gen3 extends
 			EdgeConfig.Component batteryInverter;
 
 			if (gridCode == GridCode.VDE_4110) {
-				batteryInverter = FeneconCommercialComponents.batteryInverterWithExtendedSettings(bundle,
+				batteryInverter = FeneconCommercialComponents.batteryInverterWithExtendedSettings(t, bundle,
 						batteryInverterId, hasEmergencyReserve, feedInType, modbusIdExternal, shadowManagementDisabled,
 						safetyCountry, feedInSetting, naProtection, gridCode.name(), this.goodWeDefs, //
 						(propertyParent) -> this.getJsonElementOrNull(p, propertyParent));
@@ -301,22 +303,25 @@ public class FeneconCommercial50Gen3 extends
 			final var gensetSocEnd = this.getInt(p, Property.GENSET_CHARGE_SOC_END);
 
 			final var components = Lists.newArrayList(//
-					ComponentDef.from(battery(bundle, batteryId, modbusIdInternal)), //
-					ComponentDef.from(batteryInverter), //
+					batteryInverterWithLowPrioritySmartControlMode(batteryInverter), //
 					ComponentDef.from(ess(bundle, essId, batteryId, batteryInverterId)), //
-					ComponentDef.from(io(bundle, modbusIdInternal)), //
 					ComponentDef
 							.from(gridMeter(bundle, gridMeterId, modbusIdExternal, gridMeterCategory, ctRatioFirst)), //
-					ComponentDef.from(modbusInternal(bundle, t, modbusIdInternal)), //
 					ComponentDef.from(modbusExternal(bundle, t, modbusIdExternal)), //
 					ComponentDef.from(modbusForExternalMeters(bundle, t, modbusIdExternalMeters, deviceHardware)), //
 					ComponentDef.from(ctrlEssSurplusFeedToGrid(bundle, essId)), //
-					new ComponentDef("_power", "", "Ess.Power", new ComponentProperties(List.of(//
-							ComponentProperties.Property.of("enablePid") //
-									.withValue(false) //
-									.withPriority(5))),
-							ComponentDef.Configuration.defaultConfig()) //
+					power(5) //
 			);
+
+			components.addAll(//
+					batteryAndIo(bundle, deviceHardware, batteryId, modbusIdInternal).stream() //
+							.map(ComponentDef::from) //
+							.toList() //
+			);
+
+			if (!isHardwareInstalledForMasterBox(deviceHardware)) {
+				components.add(ComponentDef.from(modbusInternal(bundle, t, modbusIdInternal)));
+			}
 
 			if (hasEmergencyReserve) {
 				components.add(ComponentDef.from(emergencyMeter(bundle, modbusIdExternal)));
@@ -366,6 +371,10 @@ public class FeneconCommercial50Gen3 extends
 				dependencies.add(essLimiter14a(deviceHardware, gpioId.get()));
 			}
 
+			if (isStateLedCompatible(deviceHardware)) {
+				dependencies.add(stateLed(gpioId.get()));
+			}
+
 			final var schedulerComponents = new ArrayList<SchedulerByCentralOrderConfiguration.SchedulerComponent>();
 			if (hasEmergencyReserve) {
 				schedulerComponents.add(new SchedulerByCentralOrderConfiguration.SchedulerComponent(
@@ -403,6 +412,7 @@ public class FeneconCommercial50Gen3 extends
 						Property.GENSET_MAX_POWER, //
 						Property.GENSET_CHARGE_SOC_START, //
 						Property.GENSET_CHARGE_SOC_END, //
+						Property.GENSET_CHARGE_SOC_GROUP, //
 						Property.SHADOW_MANAGEMENT_DISABLED //
 				).allMatch(t -> p != t)).toList());
 
@@ -424,6 +434,7 @@ public class FeneconCommercial50Gen3 extends
 				.add(Property.GENSET_MAX_POWER) //
 				.add(Property.GENSET_CHARGE_SOC_START) //
 				.add(Property.GENSET_CHARGE_SOC_END) //
+				.add(Property.GENSET_CHARGE_SOC_GROUP) //
 				.add(Property.SHADOW_MANAGEMENT_DISABLED);
 		this.goodWeDefs.values()//
 				.forEach(builder::add);

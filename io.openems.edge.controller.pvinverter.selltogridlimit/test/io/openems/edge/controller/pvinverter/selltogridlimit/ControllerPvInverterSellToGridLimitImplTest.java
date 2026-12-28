@@ -9,7 +9,7 @@ import static io.openems.edge.meter.api.ElectricityMeter.ChannelId.ACTIVE_POWER_
 import static io.openems.edge.meter.api.ElectricityMeter.ChannelId.ACTIVE_POWER_L3;
 import static io.openems.edge.pvinverter.api.ManagedSymmetricPvInverter.ChannelId.ACTIVE_POWER_LIMIT;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import io.openems.edge.common.test.AbstractComponentTest.TestCase;
 import io.openems.edge.common.test.DummyComponentManager;
@@ -17,10 +17,10 @@ import io.openems.edge.controller.test.ControllerTest;
 import io.openems.edge.meter.test.DummyElectricityMeter;
 import io.openems.edge.pvinverter.test.DummyManagedSymmetricPvInverter;
 
-public class ControllerPvInverterSellToGridLimitImplTest {
+class ControllerPvInverterSellToGridLimitImplTest {
 
 	@Test
-	public void symmetricMeterTest() throws Exception {
+	void symmetricMeterTest() throws Exception {
 		new ControllerTest(new ControllerPvInverterSellToGridLimitImpl()) //
 				.addReference("componentManager", new DummyComponentManager()) //
 				.addComponent(new DummyElectricityMeter("meter0")) //
@@ -68,7 +68,7 @@ public class ControllerPvInverterSellToGridLimitImplTest {
 	}
 
 	@Test
-	public void asymmetricMeterTest() throws Exception {
+	void asymmetricMeterTest() throws Exception {
 		new ControllerTest(new ControllerPvInverterSellToGridLimitImpl()) //
 				.addReference("componentManager", new DummyComponentManager()) //
 				.addComponent(new DummyElectricityMeter("meter0")) //
@@ -143,6 +143,54 @@ public class ControllerPvInverterSellToGridLimitImplTest {
 						.input("meter0", ACTIVE_POWER_L3, 3000) //
 						.input("pvInverter0", ACTIVE_POWER, 1000) //
 						.output("pvInverter0", ACTIVE_POWER_LIMIT, 16000)) //
+				.deactivate();
+	}
+
+	@Test
+	void setpointIsClampedToZeroTest() throws Exception {
+		new ControllerTest(new ControllerPvInverterSellToGridLimitImpl()) //
+				.addReference("componentManager", new DummyComponentManager()) //
+				.addComponent(new DummyElectricityMeter("meter0")) //
+				.addComponent(new DummyManagedSymmetricPvInverter("pvInverter0")) //
+				.activate(MyConfig.create() //
+						.setId("ctrl0") //
+						.setMeterId("meter0") //
+						.setAsymmetricMode(false) //
+						.setMaximumSellToGridPower(5_000) //
+						.setPvInverterId("pvInverter0") //
+						.build())
+				.next(new TestCase() //
+						.input("meter0", ACTIVE_POWER, -6000) //
+						.input("pvInverter0", ACTIVE_POWER, 500) //
+						.output("pvInverter0", ACTIVE_POWER_LIMIT, 0)) //
+				.next(new TestCase() //
+						.input("meter0", ACTIVE_POWER, -5000) //
+						.input("pvInverter0", ACTIVE_POWER, 500) //
+						.output("pvInverter0", ACTIVE_POWER_LIMIT, 500)) //
+				.deactivate();
+	}
+
+	@Test
+	void negativeLimitTest() throws Exception {
+		new ControllerTest(new ControllerPvInverterSellToGridLimitImpl()) //
+				.addReference("componentManager", new DummyComponentManager()) //
+				.addComponent(new DummyElectricityMeter("meter0")) //
+				.addComponent(new DummyManagedSymmetricPvInverter("pvInverter0")) //
+				.activate(MyConfig.create() //
+						.setId("ctrl0") //
+						.setMeterId("meter0") //
+						.setAsymmetricMode(false) //
+						.setMaximumSellToGridPower(-1_000) //
+						.setPvInverterId("pvInverter0") //
+						.build())
+				.next(new TestCase() //
+						.input("meter0", ACTIVE_POWER, 0) //
+						.input("pvInverter0", ACTIVE_POWER, 500) //
+						.output("pvInverter0", ACTIVE_POWER_LIMIT, 0)) //
+				.next(new TestCase() //
+						.input("meter0", ACTIVE_POWER, 2000) //
+						.input("pvInverter0", ACTIVE_POWER, 0) //
+						.output("pvInverter0", ACTIVE_POWER_LIMIT, 1000)) //
 				.deactivate();
 	}
 }

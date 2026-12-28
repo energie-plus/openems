@@ -1,8 +1,14 @@
 package io.openems.edge.app.integratedsystem.fenecon.commercial;
 
 import static io.openems.edge.app.common.props.CommonProps.alias;
+import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.batteryAndIo;
 import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.deinstallableSelfConsumptionOptimization;
 import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.essLimiter14aToHardware;
+import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.getGpioId;
+import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.isHardwareInstalledForMasterBox;
+import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.isStateLedCompatible;
+import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.modbusInternal;
+import static io.openems.edge.app.integratedsystem.FeneconHomeComponents.stateLed;
 import static io.openems.edge.app.integratedsystem.IntegratedSystemProps.externalLimitationType;
 import static io.openems.edge.app.integratedsystem.IntegratedSystemProps.feedInLink;
 import static io.openems.edge.app.integratedsystem.IntegratedSystemProps.gridCode;
@@ -27,6 +33,7 @@ import io.openems.common.exceptions.OpenemsError.OpenemsNamedException;
 import io.openems.common.function.ThrowingTriFunction;
 import io.openems.common.session.Language;
 import io.openems.common.session.Role;
+import io.openems.common.utils.FunctionUtils;
 import io.openems.edge.app.enums.ExternalLimitationType;
 import io.openems.edge.app.enums.GridCode;
 import io.openems.edge.app.integratedsystem.FeneconHomeComponents;
@@ -151,20 +158,30 @@ public class FeneconCommercial92
 					.getFirstInstantiatedAppByCategories(OpenemsAppCategory.OPENEMS_DEVICE_HARDWARE);
 
 			final var gridCode = this.getEnum(p, GridCode.class, Property.GRID_CODE).name();
+			final var dcMinVoltage = GridCode.VDE_4110.name().equals(gridCode) ? 653 : 650;
+			final var essProtection = GridCode.VDE_4110.name().equals(gridCode) //
+					? "RAMP"
+					: "VOLTAGE_REGULATION";
 
 			final var components = Lists.newArrayList(//
-					ComponentDef
-							.from(FeneconHomeComponents.battery(bundle, batteryId, modbusToBatteryId, batteryTarget)), //
 					FeneconCommercialComponents.batteryInverterWithForceErrorBehaviour(bundle, batteryInverterId,
-							modbusToBatteryInverterId, gridCode), //
+							modbusToBatteryInverterId, dcMinVoltage, gridCode), //
 					FeneconCommercialComponents.essWithForceEssFaultBehaviour(bundle, essId, batteryId,
-							batteryInverterId), //
-					ComponentDef.from(FeneconHomeComponents.io(bundle, modbusToBatteryId)), //
-					ComponentDef.from(FeneconHomeComponents.modbusInternal(bundle, t, modbusToBatteryId)), //
+							batteryInverterId, essProtection), //
 					ComponentDef.from(
 							FeneconCommercialComponents.modbusToBatteryInverter(bundle, t, modbusToBatteryInverterId)), //
 					ComponentDef.from(FeneconHomeComponents.modbusForExternalMeters(bundle, t,
 							modbusToExternalDevicesId, deviceHardware)) //
+			);
+
+			if (!isHardwareInstalledForMasterBox(deviceHardware)) {
+				components.add(ComponentDef.from(modbusInternal(bundle, t, modbusToBatteryId)));
+			}
+
+			components.addAll(//
+					batteryAndIo(bundle, deviceHardware, batteryId, modbusToBatteryId, batteryTarget).stream() //
+							.map(ComponentDef::from) //
+							.toList() //
 			);
 
 			final var dependencies = Lists.newArrayList(//
@@ -177,15 +194,22 @@ public class FeneconCommercial92
 
 			if (isOldGridMeterAppUsedByCommercialApp(this.appManagerUtil, this.getAppId())) {
 				dependencies.add(//
-						FeneconCommercialComponents.gridMeterWithOldDependency(bundle, gridMeterId,
-								modbusToGridMeterId));
+						FeneconCommercialComponents.gridMeterWithOldDependency(bundle, gridMeterId, modbusToGridMeterId,
+								t));
 			} else {
 				dependencies.add(//
-						FeneconCommercialComponents.gridMeter(bundle));
+						FeneconCommercialComponents.gridMeter(bundle, t));
 			}
 
 			if (hasEssLimiter14a) {
 				dependencies.add(essLimiter14aToHardware(this.appManagerUtil, deviceHardware));
+			}
+
+			final var gpioId = FunctionUtils
+					.lazySingletonThrowing(() -> getGpioId(this.appManagerUtil, deviceHardware));
+
+			if (isStateLedCompatible(deviceHardware)) {
+				dependencies.add(stateLed(gpioId.get()));
 			}
 
 			return AppConfiguration.create() //

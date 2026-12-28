@@ -4,13 +4,14 @@ import static io.openems.edge.common.type.Phase.SingleOrThreePhase.THREE_PHASE;
 import static io.openems.edge.evse.chargepoint.keba.common.CommonNaturesTest.testElectricityMeterChannels;
 import static io.openems.edge.evse.chargepoint.keba.common.EvseKebaTest.testEvseKebaChannels;
 import static io.openems.edge.evse.chargepoint.keba.common.KebaModbusTest.prepareKebaModbus;
+import static io.openems.edge.evse.chargepoint.keba.common.KebaModbusTest.testEnergyLimitWriteScale;
 import static io.openems.edge.evse.chargepoint.keba.common.KebaModbusTest.testKebaModbusChannels;
 import static io.openems.edge.evse.chargepoint.keba.common.KebaTest.testKebaChannels;
 import static io.openems.edge.evse.chargepoint.keba.common.enums.LogVerbosity.DEBUG_LOG;
 import static io.openems.edge.meter.api.PhaseRotation.L2_L3_L1;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import io.openems.common.exceptions.OpenemsException;
 import io.openems.edge.bridge.modbus.test.DummyModbusBridge;
@@ -19,10 +20,10 @@ import io.openems.edge.evse.chargepoint.keba.common.EvseKeba;
 import io.openems.edge.evse.chargepoint.keba.common.KebaModbus;
 import io.openems.edge.meter.api.ElectricityMeter;
 
-public class EvseChargePointKebaModbusImplTest {
+class EvseChargePointKebaModbusImplTest {
 
 	@Test
-	public void test() throws Exception {
+	void test() throws Exception {
 		final var sut = new EvseKebaModbusImpl();
 		final var tc = new TestCase() //
 				.activateStrictMode();
@@ -47,7 +48,7 @@ public class EvseChargePointKebaModbusImplTest {
 	}
 
 	@Test
-	public void testEnergyScaleFactor() throws OpenemsException, Exception {
+	void testEnergyScaleFactor() throws OpenemsException, Exception {
 		final var sut = new EvseKebaModbusImpl();
 		final var test = prepareKebaModbus(sut) //
 				.activate(MyConfig.create() //
@@ -79,7 +80,22 @@ public class EvseChargePointKebaModbusImplTest {
 	}
 
 	@Test
-	public void testFirmwareOutdated() throws OpenemsException, Exception {
+	void testEnergyLimitWriteScaleFactor() throws Exception {
+		final var sut = new EvseKebaModbusImpl();
+		prepareKebaModbus(sut) //
+				.activate(MyConfig.create() //
+						.setId("evseChargePoint0") //
+						.setModbusId("modbus0") //
+						.setWiring(THREE_PHASE) //
+						.setPhaseRotation(L2_L3_L1) //
+						.setLogVerbosity(DEBUG_LOG) //
+						.setReadOnly(false) //
+						.build());
+		testEnergyLimitWriteScale(sut, 1000, 100);
+	}
+
+	@Test
+	void testFirmwareOutdated() throws OpenemsException, Exception {
 		final var sut = new EvseKebaModbusImpl();
 		final var test = prepareKebaModbus(sut) //
 				.activate(MyConfig.create() //

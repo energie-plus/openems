@@ -1,7 +1,6 @@
 package io.openems.edge.timeofusetariff.manual.eeg2025.gridsell;
 
 import io.openems.common.test.AbstractComponentConfig;
-import io.openems.common.types.EntsoeBiddingZone;
 
 @SuppressWarnings("all")
 public class MyConfig extends AbstractComponentConfig implements Config {
@@ -9,8 +8,7 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 	protected static class Builder {
 		private String id;
 		private double fixedGridSellPrice;
-		private String securityToken;
-		private EntsoeBiddingZone biddingZone;
+		private int serviceRanking = 20;
 
 		private Builder() {
 		}
@@ -25,13 +23,8 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 			return this;
 		}
 
-		public Builder setSecurityToken(String securityToken) {
-			this.securityToken = securityToken;
-			return this;
-		}
-
-		public Builder setBiddingZone(EntsoeBiddingZone biddingZone) {
-			this.biddingZone = biddingZone;
+		public Builder setServiceRanking(int serviceRanking) {
+			this.serviceRanking = serviceRanking;
 			return this;
 		}
 
@@ -63,11 +56,11 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 
 	@Override
 	public String securityToken() {
-		return this.builder.securityToken;
+		return "";
 	}
 
 	@Override
-	public EntsoeBiddingZone biddingZone() {
-		return this.builder.biddingZone;
+	public int service_ranking() {
+		return this.builder.serviceRanking;
 	}
 }

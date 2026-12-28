@@ -5,16 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
 
 import io.openems.common.channel.Level;
-import io.openems.common.test.DummyConfigurationAdmin;
 import io.openems.edge.common.component.OpenemsComponent;
 import io.openems.edge.common.test.AbstractComponentTest.TestCase;
 import io.openems.edge.common.test.ComponentTest;
 import io.openems.edge.system.fenecon.masterbox2v0.DummyMasterBox2v0;
 
-public class IoMasterBox2v0RelayImplTest {
+class IoMasterBox2v0RelayImplTest {
 
 	@Test
-	public void testReadMapping() throws Exception {
+	void testReadMapping() throws Exception {
 		var ioc = new DummyMasterBox2v0("ioc0") //
 				.withRelay1(true) //
 				.withRelay2(true) //
@@ -26,7 +25,6 @@ public class IoMasterBox2v0RelayImplTest {
 		var relay = new IoMasterBox2v0RelayImpl();
 
 		new ComponentTest(relay) //
-				.addReference("cm", new DummyConfigurationAdmin()) //
 				.addReference("ioc", ioc) //
 				.activate(MyConfig.create() //
 						.setId("io0") //
@@ -44,11 +42,10 @@ public class IoMasterBox2v0RelayImplTest {
 	}
 
 	@Test
-	public void testWriteMapping() throws Exception {
+	void testWriteMapping() throws Exception {
 		var ioc = new DummyMasterBox2v0("ioc0");
 
 		new ComponentTest(new IoMasterBox2v0RelayImpl()) //
-				.addReference("cm", new DummyConfigurationAdmin()) //
 				.addReference("ioc", ioc) //
 				.activate(MyConfig.create() //
 						.setId("io0") //

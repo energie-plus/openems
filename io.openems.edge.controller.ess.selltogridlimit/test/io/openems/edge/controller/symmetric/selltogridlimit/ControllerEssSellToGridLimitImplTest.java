@@ -2,9 +2,8 @@ package io.openems.edge.controller.symmetric.selltogridlimit;
 
 import static io.openems.edge.ess.api.ManagedSymmetricEss.ChannelId.SET_ACTIVE_POWER_LESS_OR_EQUALS;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import io.openems.common.test.DummyConfigurationAdmin;
 import io.openems.edge.common.test.AbstractComponentTest.TestCase;
 import io.openems.edge.controller.test.ControllerTest;
 import io.openems.edge.ess.api.SymmetricEss;
@@ -12,12 +11,11 @@ import io.openems.edge.ess.test.DummyManagedSymmetricEss;
 import io.openems.edge.meter.api.ElectricityMeter;
 import io.openems.edge.meter.test.DummyElectricityMeter;
 
-public class ControllerEssSellToGridLimitImplTest {
+class ControllerEssSellToGridLimitImplTest {
 
 	@Test
-	public void test() throws Exception {
+	void test() throws Exception {
 		new ControllerTest(new ControllerEssSellToGridLimitImpl()) //
-				.addReference("cm", new DummyConfigurationAdmin()) //
 				.addReference("ess", new DummyManagedSymmetricEss("ess0")) //
 				.addReference("meter", new DummyElectricityMeter("meter0")) //
 				.activate(MyConfig.create() //

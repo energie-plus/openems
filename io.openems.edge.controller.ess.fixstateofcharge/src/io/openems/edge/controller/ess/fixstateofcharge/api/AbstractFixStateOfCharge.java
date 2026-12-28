@@ -1,6 +1,5 @@
 package io.openems.edge.controller.ess.fixstateofcharge.api;
 
-import static io.openems.common.utils.IntUtils.fitWithin;
 import static io.openems.edge.common.channel.ChannelUtils.setValue;
 import static io.openems.edge.common.type.Phase.SingleOrAllPhase.ALL;
 import static io.openems.edge.ess.power.api.Pwr.ACTIVE;
@@ -240,7 +239,7 @@ public abstract class AbstractFixStateOfCharge extends AbstractOpenemsComponent
 		// Fit into min/max "EssPower"
 		var maxCharge = ess.getPower().getMinPower(ess, ALL, ACTIVE);
 		var maxDischarge = ess.getPower().getMaxPower(ess, ALL, ACTIVE);
-		activePower = fitWithin(maxCharge, maxDischarge, activePower);
+		activePower = Math.clamp(activePower, maxCharge, maxDischarge);
 
 		// Apply Power
 		ess.setActivePowerEqualsWithFilter(activePower);
@@ -407,7 +406,7 @@ public abstract class AbstractFixStateOfCharge extends AbstractOpenemsComponent
 			return;
 		}
 
-		this._setCtrlIsBlockingEss(activePower == 0);
+		this._setCtrlIsBlockingEss(activePower == 0 && this.stateMachine.getCurrentState() == State.AT_TARGET_SOC);
 		this._setCtrlIsChargingEss(activePower < 0);
 		this._setCtrlIsDischargingEss(activePower > 0);
 	}
@@ -436,30 +435,28 @@ public abstract class AbstractFixStateOfCharge extends AbstractOpenemsComponent
 		var componentId = this.id();
 		if (timedata == null || componentId == null) {
 			return;
-		} else {
-			timedata.getLatestValue(new ChannelAddress(componentId, FixStateOfCharge.ChannelId.ESS_CAPACITY.id()))
-					.thenAccept(capacity -> {
-						if (this.getEssCapacity().isDefined()) {
-							// Value has been read from device in the meantime
-							return;
-						}
-
-						if (capacity.isPresent()) {
-							try {
-								this._setEssCapacity(TypeUtils.getAsType(OpenemsType.INTEGER, capacity));
-								return;
-							} catch (IllegalArgumentException e) {
-								// Set initial EssCapacity
-								this._setEssCapacity(fallbackCapacity);
-								return;
-							}
-						} else {
-							// Set initial EssCapacity
-							this._setEssCapacity(fallbackCapacity);
-							return;
-						}
-					});
 		}
+
+		timedata.getLatestValue(new ChannelAddress(componentId, FixStateOfCharge.ChannelId.ESS_CAPACITY.id()))
+				.whenComplete((capacity, throwable) -> {
+					if (this.getEssCapacity().isDefined()) {
+						// Value has been read from device in the meantime
+						return;
+					}
+
+					if (throwable != null || capacity.isEmpty()) {
+						// Set initial EssCapacity
+						this._setEssCapacity(fallbackCapacity);
+						return;
+					}
+
+					try {
+						this._setEssCapacity(TypeUtils.getAsType(OpenemsType.INTEGER, capacity));
+					} catch (IllegalArgumentException e) {
+						// Set initial EssCapacity
+						this._setEssCapacity(fallbackCapacity);
+					}
+				});
 	}
 
 	/**

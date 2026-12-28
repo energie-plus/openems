@@ -1,21 +1,21 @@
 package io.openems.edge.core.appmanager;
 
 import static io.openems.edge.common.test.DummyUser.DUMMY_ADMIN;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.FileWriter;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.google.common.collect.ImmutableList;
 import com.google.gson.JsonObject;
@@ -24,30 +24,28 @@ import io.openems.edge.common.test.DummyComponentContext;
 import io.openems.edge.common.test.DummyComponentInstance;
 import io.openems.edge.core.appmanager.jsonrpc.AddAppInstance;
 
-public class ResolveOpenemsHardwareTest {
+class ResolveOpenemsHardwareTest {
 
-	@Rule
-	public TemporaryFolder folder = TemporaryFolder.builder() //
-			.assureDeletion() //
-			.build();
+	@TempDir
+	private Path folder;
 
 	private AppManagerTestBundle appManagerTestBundle;
 	private OpenemsApp dummyHardwareApp;
 	private OpenemsApp dummyHardwareApp2;
 
-	@Before
-	public void setUp() throws Exception {
+	@BeforeEach
+	void setUp() throws Exception {
 		this.appManagerTestBundle = new AppManagerTestBundle(null, null, t -> {
 			return ImmutableList.of(//
 					this.dummyHardwareApp = Apps.techbaseCm4(t), //
 					this.dummyHardwareApp2 = Apps.techbaseCm3(t) //
 			);
 		});
-		System.setProperty("felix.cm.dir", this.folder.getRoot().getPath());
+		System.setProperty("felix.cm.dir", this.folder.toString());
 	}
 
 	@Test
-	public void testSuccessfulInstallation() throws Exception {
+	void testSuccessfulInstallation() throws Exception {
 		this.setHardwareApp(this.dummyHardwareApp.getAppId());
 
 		final var completed = new CompletableFuture<Void>();
@@ -70,7 +68,7 @@ public class ResolveOpenemsHardwareTest {
 	}
 
 	@Test
-	public void testNotExistingAppId() throws Exception {
+	void testNotExistingAppId() throws Exception {
 		this.setHardwareApp("Random.App.Id");
 
 		final var completed = new CompletableFuture<Void>();
@@ -93,7 +91,7 @@ public class ResolveOpenemsHardwareTest {
 	}
 
 	@Test
-	public void testAppIdNotSet() throws Exception {
+	void testAppIdNotSet() throws Exception {
 		final var completed = new CompletableFuture<Void>();
 		final var context = new DummyComponentContext(new Hashtable<String, Object>(), DummyComponentInstance.create() //
 				.setDispose(() -> completed.complete(null)) //
@@ -114,7 +112,7 @@ public class ResolveOpenemsHardwareTest {
 	}
 
 	@Test
-	public void testWrongHardwareAppInstalled() throws Exception {
+	void testWrongHardwareAppInstalled() throws Exception {
 		this.appManagerTestBundle.sut.handleAddAppInstanceRequest(DUMMY_ADMIN,
 				new AddAppInstance.Request(this.dummyHardwareApp2.getAppId(), "key", null, new JsonObject()));
 
@@ -140,7 +138,9 @@ public class ResolveOpenemsHardwareTest {
 	}
 
 	private void setHardwareApp(String appId) throws Exception {
-		final var hardwareInfoFile = this.folder.newFile(ResolveOpenemsHardware.OPENEMS_HARDWARE_FILE_NAME);
+		final var hardwareInfoFile = this.folder //
+				.resolve(ResolveOpenemsHardware.OPENEMS_HARDWARE_FILE_NAME) //
+				.toFile();
 		try (final var fw = new FileWriter(hardwareInfoFile)) {
 			fw.write(ResolveOpenemsHardware.OPENEMS_HARDWARE_APP_KEY + "=" + appId);
 		}

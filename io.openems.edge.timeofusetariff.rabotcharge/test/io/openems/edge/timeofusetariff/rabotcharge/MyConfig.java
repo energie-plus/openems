@@ -7,9 +7,9 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 
 	public static class Builder {
 		private String id;
-		private String zipcode;
-		private String clientId;
-		private String clientSecret;
+		private boolean enabled = true;
+		private String backendOAuthClientIdentifier;
+		private String customerToken = "";
 
 		private Builder() {
 		}
@@ -19,18 +19,18 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 			return this;
 		}
 
-		public Builder setZipcode(String zipcode) {
-			this.zipcode = zipcode;
+		public Builder setEnabled(boolean enabled) {
+			this.enabled = enabled;
 			return this;
 		}
 
-		public Builder setClientId(String clientId) {
-			this.clientId = clientId;
+		public Builder setbackendOAuthClientIdentifier(String backendOAuthClientIdentifier) {
+			this.backendOAuthClientIdentifier = backendOAuthClientIdentifier;
 			return this;
 		}
 
-		public Builder setClientSecret(String clientSecret) {
-			this.clientSecret = clientSecret;
+		public Builder setCustomerToken(String customerToken) {
+			this.customerToken = customerToken;
 			return this;
 		}
 
@@ -56,18 +56,18 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 	}
 
 	@Override
-	public String zipcode() {
-		return this.builder.zipcode;
+	public boolean enabled() {
+		return this.builder.enabled;
 	}
 
 	@Override
-	public String clientId() {
-		return this.builder.clientId;
+	public String backendOAuthClientIdentifier() {
+		return this.builder.backendOAuthClientIdentifier;
 	}
 
 	@Override
-	public String clientSecret() {
-		return this.builder.clientSecret;
+	public String customerToken() {
+		return this.builder.customerToken;
 	}
 
 }

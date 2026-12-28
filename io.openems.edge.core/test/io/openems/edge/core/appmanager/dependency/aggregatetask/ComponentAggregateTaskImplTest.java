@@ -3,16 +3,17 @@ package io.openems.edge.core.appmanager.dependency.aggregatetask;
 import static io.openems.edge.common.test.DummyUser.DUMMY_ADMIN;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import io.openems.common.exceptions.OpenemsError.OpenemsNamedException;
 import io.openems.common.session.Language;
@@ -24,13 +25,13 @@ import io.openems.edge.core.appmanager.DummyPseudoComponentManager;
 import io.openems.edge.core.appmanager.TranslationUtil;
 import io.openems.edge.core.appmanager.dependency.Tasks;
 
-public class ComponentAggregateTaskImplTest {
+class ComponentAggregateTaskImplTest {
 
 	private ComponentAggregateTask task;
 	private DummyPseudoComponentManager componentManager;
 
-	@Before
-	public void setUp() throws Exception {
+	@BeforeEach
+	void setUp() throws Exception {
 		this.componentManager = new DummyPseudoComponentManager();
 		this.componentManager.setConfigurationAdmin(new DummyConfigurationAdmin());
 		this.task = new ComponentAggregateTaskImpl(this.componentManager);
@@ -38,7 +39,7 @@ public class ComponentAggregateTaskImplTest {
 	}
 
 	@Test
-	public void testAggregate() {
+	void testAggregate() {
 		final var config = new ComponentConfiguration(//
 				new EdgeConfig.Component("test0", "test", "Test.test", JsonUtils.buildJsonObject() //
 						.build()) //
@@ -52,7 +53,7 @@ public class ComponentAggregateTaskImplTest {
 	}
 
 	@Test
-	public void testCreate() throws Exception {
+	void testCreate() throws Exception {
 		final var dummyComponentId = "test0";
 		final var config = new ComponentConfiguration(//
 				new EdgeConfig.Component(dummyComponentId, "test", "Test.test", JsonUtils.buildJsonObject() //
@@ -66,7 +67,7 @@ public class ComponentAggregateTaskImplTest {
 	}
 
 	@Test
-	public void testCreateWithExistingComponentNotFromOtherAppSameConfig() throws Exception {
+	void testCreateWithExistingComponentNotFromOtherAppSameConfig() throws Exception {
 		final var config = new ComponentConfiguration(//
 				new EdgeConfig.Component("test0", "test", "Test.test", JsonUtils.buildJsonObject() //
 						.build()) //
@@ -74,7 +75,7 @@ public class ComponentAggregateTaskImplTest {
 		assertEquals(0, this.componentManager.getAllComponents().size());
 
 		// create component
-		this.componentManager.addComponentFromComponentConfig(config.components().get(0));
+		this.componentManager.addComponentFromComponentConfig(config.components().getFirst());
 		assertEquals(1, this.componentManager.getAllComponents().size());
 
 		// not failing even if component already exist
@@ -86,7 +87,7 @@ public class ComponentAggregateTaskImplTest {
 	}
 
 	@Test
-	public void testCreateWithExistingComponentNotFromOtherAppDifferentConfig() throws Exception {
+	void testCreateWithExistingComponentNotFromOtherAppDifferentConfig() throws Exception {
 		final var dummyComponentId = "test0";
 		final var config = new ComponentConfiguration(//
 				new EdgeConfig.Component(dummyComponentId, "test", "Test.test", JsonUtils.buildJsonObject() //
@@ -113,7 +114,7 @@ public class ComponentAggregateTaskImplTest {
 	}
 
 	@Test
-	public void testCreateWithExistingComponentFromOtherAppSameConfig() throws Exception {
+	void testCreateWithExistingComponentFromOtherAppSameConfig() throws Exception {
 		final var config = new ComponentConfiguration(//
 				new EdgeConfig.Component("test0", "test", "Test.test", JsonUtils.buildJsonObject() //
 						.build()) //
@@ -137,8 +138,8 @@ public class ComponentAggregateTaskImplTest {
 		assertEquals(1, this.componentManager.getAllComponents().size());
 	}
 
-	@Test(expected = OpenemsNamedException.class)
-	public void testCreateWithExistingComponentFromOtherAppDifferentConfig() throws Exception {
+	@Test
+	void testCreateWithExistingComponentFromOtherAppDifferentConfig() throws Exception {
 		final var dummyComponentId = "test0";
 		final var config = AppConfiguration.create() //
 				.addTask(Tasks.component(new EdgeConfig.Component(dummyComponentId, "test", "Test.test",
@@ -159,11 +160,11 @@ public class ComponentAggregateTaskImplTest {
 						.addProperty("testProperty", "test_updated_value") //
 						.build()) //
 		), null);
-		this.task.create(DUMMY_ADMIN, List.of(config));
+		assertThrows(OpenemsNamedException.class, () -> this.task.create(DUMMY_ADMIN, List.of(config)));
 	}
 
-	@Test(expected = OpenemsNamedException.class)
-	public void testDelete() throws Exception {
+	@Test
+	void testDelete() throws Exception {
 		final var dummyComponentId = "test0";
 		try {
 			final var config = new ComponentConfiguration(//
@@ -171,18 +172,18 @@ public class ComponentAggregateTaskImplTest {
 							.build()) //
 			);
 
-			this.componentManager.addComponentFromComponentConfig(config.components().get(0));
+			this.componentManager.addComponentFromComponentConfig(config.components().getFirst());
 
 			this.task.aggregate(null, config);
 			this.task.delete(DUMMY_ADMIN, emptyList());
 		} catch (Exception e) {
 			throw new RuntimeException(e);
 		}
-		this.componentManager.getComponent(dummyComponentId);
+		assertThrows(OpenemsNamedException.class, () -> this.componentManager.getComponent(dummyComponentId));
 	}
 
 	@Test
-	public void testGetGeneralFailMessage() {
+	void testGetGeneralFailMessage() {
 		final var dt = TranslationUtil.enableDebugMode();
 
 		for (var l : Language.values()) {
@@ -192,7 +193,7 @@ public class ComponentAggregateTaskImplTest {
 	}
 
 	@Test
-	public void testValidate() throws Exception {
+	void testValidate() throws Exception {
 		final var config = AppConfiguration.create() //
 				.addTask(Tasks
 						.component(new EdgeConfig.Component("test0", "test", "Test.test", JsonUtils.buildJsonObject() //
@@ -204,11 +205,11 @@ public class ComponentAggregateTaskImplTest {
 
 		final var errors = new ArrayList<String>();
 		this.task.validate(errors, config, config.getConfiguration(ComponentAggregateTask.class), emptyMap());
-		assertTrue(String.join(", ", errors), errors.isEmpty());
+		assertTrue(errors.isEmpty(), String.join(", ", errors));
 	}
 
 	@Test
-	public void testValidateDetectMissingComponent() throws Exception {
+	void testValidateDetectMissingComponent() throws Exception {
 		final var config = AppConfiguration.create() //
 				.addTask(Tasks
 						.component(new EdgeConfig.Component("test0", "test", "Test.test", JsonUtils.buildJsonObject() //
@@ -217,11 +218,11 @@ public class ComponentAggregateTaskImplTest {
 
 		final var errors = new ArrayList<String>();
 		this.task.validate(errors, config, config.getConfiguration(ComponentAggregateTask.class), emptyMap());
-		assertFalse("No errors while validating configuration", errors.isEmpty());
+		assertFalse(errors.isEmpty(), "No errors while validating configuration");
 	}
 
 	@Test
-	public void testGetCreatedComponents() throws Exception {
+	void testGetCreatedComponents() throws Exception {
 		assertTrue(this.task.getCreatedComponents().isEmpty());
 		final var dummyComponentId = "test0";
 		final var config = new ComponentConfiguration(//
@@ -234,11 +235,11 @@ public class ComponentAggregateTaskImplTest {
 
 		assertFalse(this.task.getCreatedComponents().isEmpty());
 		assertEquals(1, this.task.getCreatedComponents().size());
-		assertEquals(dummyComponentId, this.task.getCreatedComponents().get(0).id());
+		assertEquals(dummyComponentId, this.task.getCreatedComponents().getFirst().id());
 	}
 
 	@Test
-	public void testGetDeletedComponents() throws Exception {
+	void testGetDeletedComponents() throws Exception {
 		assertTrue(this.task.getDeletedComponents().isEmpty());
 		final var dummyComponentId = "test0";
 		final var config = new ComponentConfiguration(//
@@ -246,14 +247,14 @@ public class ComponentAggregateTaskImplTest {
 						.build()) //
 		);
 
-		this.componentManager.addComponentFromComponentConfig(config.components().get(0));
+		this.componentManager.addComponentFromComponentConfig(config.components().getFirst());
 
 		this.task.aggregate(null, config);
 		this.task.delete(DUMMY_ADMIN, emptyList());
 
 		assertFalse(this.task.getDeletedComponents().isEmpty());
 		assertEquals(1, this.task.getDeletedComponents().size());
-		assertEquals(dummyComponentId, this.task.getDeletedComponents().get(0));
+		assertEquals(dummyComponentId, this.task.getDeletedComponents().getFirst());
 	}
 
 }

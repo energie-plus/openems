@@ -37,14 +37,14 @@ import io.openems.edge.common.jsonapi.ComponentJsonApi;
 import io.openems.edge.common.jsonapi.EdgeGuards;
 import io.openems.edge.common.jsonapi.EdgeKeys;
 import io.openems.edge.common.jsonapi.JsonApiBuilder;
+import io.openems.edge.common.jsonrpc.request.ExecuteSystemCommandRequest;
+import io.openems.edge.common.jsonrpc.request.ExecuteSystemRestartRequest;
+import io.openems.edge.common.jsonrpc.request.ExecuteSystemUpdateRequest;
+import io.openems.edge.common.jsonrpc.request.GetSystemUpdateStateRequest;
 import io.openems.edge.common.update.Updateable;
 import io.openems.edge.common.user.User;
-import io.openems.edge.core.host.jsonrpc.ExecuteSystemCommandRequest;
-import io.openems.edge.core.host.jsonrpc.ExecuteSystemRestartRequest;
-import io.openems.edge.core.host.jsonrpc.ExecuteSystemUpdateRequest;
 import io.openems.edge.core.host.jsonrpc.GetNetworkConfig;
 import io.openems.edge.core.host.jsonrpc.GetNetworkInfo;
-import io.openems.edge.core.host.jsonrpc.GetSystemUpdateStateRequest;
 import io.openems.edge.core.host.jsonrpc.SetNetworkConfig;
 
 /**
@@ -64,7 +64,7 @@ public class HostImpl extends AbstractOpenemsComponent implements Host, OpenemsC
 	protected final OperatingSystem operatingSystem;
 	private ServiceRegistration<Updateable> operatingSystemUpdateable;
 
-	private final DiskSpaceWorker diskSpaceWorker;
+	private final HostInformationWorker hostInformationWorker;
 	private final NetworkConfigurationWorker networkConfigurationWorker;
 	private final UsbConfigurationWorker usbConfigurationWorker;
 	private final SystemUpdateHandler systemUpdateHandler;
@@ -85,7 +85,7 @@ public class HostImpl extends AbstractOpenemsComponent implements Host, OpenemsC
 
 		// Initialize correct Operating System handler
 		this.operatingSystem = this.getCurrentOS();
-		this.diskSpaceWorker = new DiskSpaceWorker(this);
+		this.hostInformationWorker = new HostInformationWorker(this);
 		this.networkConfigurationWorker = new NetworkConfigurationWorker(this);
 		this.usbConfigurationWorker = new UsbConfigurationWorker(this);
 		this.systemUpdateHandler = new SystemUpdateHandler(this);
@@ -116,7 +116,7 @@ public class HostImpl extends AbstractOpenemsComponent implements Host, OpenemsC
 		this.config = config;
 
 		// Start the Workers
-		this.diskSpaceWorker.activate(this.id());
+		this.hostInformationWorker.activate(this.id());
 		this.networkConfigurationWorker.activate(this.id());
 		this.usbConfigurationWorker.activate(this.id());
 
@@ -137,7 +137,7 @@ public class HostImpl extends AbstractOpenemsComponent implements Host, OpenemsC
 		this.config = config;
 
 		// Modify the Workers
-		this.diskSpaceWorker.modified(this.id());
+		this.hostInformationWorker.modified(this.id());
 		this.networkConfigurationWorker.modified(this.id());
 		this.usbConfigurationWorker.modified(this.id());
 
@@ -150,7 +150,7 @@ public class HostImpl extends AbstractOpenemsComponent implements Host, OpenemsC
 	@Deactivate
 	protected void deactivate() {
 		// Stop the Workers
-		this.diskSpaceWorker.deactivate();
+		this.hostInformationWorker.deactivate();
 		this.networkConfigurationWorker.deactivate();
 		this.usbConfigurationWorker.deactivate();
 
@@ -166,47 +166,54 @@ public class HostImpl extends AbstractOpenemsComponent implements Host, OpenemsC
 
 	@Override
 	public void buildJsonApiRoutes(JsonApiBuilder builder) {
-		builder.handleRequest(new GetNetworkConfig(), endpoint -> {
-			endpoint.setGuards(EdgeGuards.roleIsAtleast(Role.OWNER));
-		}, call -> {
-			return this.handleGetNetworkConfigRequest();
-		});
+		builder.handleRequest(new GetNetworkConfig(), //
+				endpoint -> {
+					endpoint.setGuards(EdgeGuards.roleIsAtleast(Role.OWNER));
+				}, _ -> {
+					return this.handleGetNetworkConfigRequest();
+				});
 
-		builder.handleRequest(new SetNetworkConfig(), endpoint -> {
-			endpoint.setGuards(EdgeGuards.roleIsAtleast(Role.OWNER));
-		}, call -> {
-			this.handleSetNetworkConfigRequest(call.get(EdgeKeys.USER_KEY), call.getRequest());
+		builder.handleRequest(new SetNetworkConfig(), //
+				endpoint -> {
+					endpoint.setGuards(EdgeGuards.roleIsAtleast(Role.OWNER));
+				}, call -> {
+					this.handleSetNetworkConfigRequest(call.get(EdgeKeys.USER_KEY), call.getRequest());
 
-			return EmptyObject.INSTANCE;
-		});
+					return EmptyObject.INSTANCE;
+				});
 
-		builder.handleRequest(GetSystemUpdateStateRequest.METHOD, call -> {
-			return this.handleGetSystemUpdateStateRequest(call.get(EdgeKeys.USER_KEY),
-					GetSystemUpdateStateRequest.from(call.getRequest())).get();
-		});
+		builder.handleRequest(GetSystemUpdateStateRequest.METHOD, //
+				call -> {
+					return this.handleGetSystemUpdateStateRequest(call.get(EdgeKeys.USER_KEY),
+							GetSystemUpdateStateRequest.from(call.getRequest())).get();
+				});
 
-		builder.handleRequest(ExecuteSystemUpdateRequest.METHOD, call -> {
-			return this.handleExecuteSystemUpdateRequest(call.get(EdgeKeys.USER_KEY),
-					ExecuteSystemUpdateRequest.from(call.getRequest())).get();
-		});
+		builder.handleRequest(ExecuteSystemUpdateRequest.METHOD, //
+				call -> {
+					return this.handleExecuteSystemUpdateRequest(call.get(EdgeKeys.USER_KEY),
+							ExecuteSystemUpdateRequest.from(call.getRequest())).get();
+				});
 
-		builder.handleRequest(ExecuteSystemCommandRequest.METHOD, call -> {
-			return this.handleExecuteCommandRequest(call.get(EdgeKeys.USER_KEY),
-					ExecuteSystemCommandRequest.from(call.getRequest())).get();
-		});
+		builder.handleRequest(ExecuteSystemCommandRequest.METHOD, //
+				call -> {
+					return this.handleExecuteCommandRequest(call.get(EdgeKeys.USER_KEY),
+							ExecuteSystemCommandRequest.from(call.getRequest())).get();
+				});
 
-		builder.handleRequest(ExecuteSystemRestartRequest.METHOD, call -> {
-			return this.handleExecuteSystemRestartRequest(call.get(EdgeKeys.USER_KEY),
-					ExecuteSystemRestartRequest.from(call.getRequest())).get();
-		});
+		builder.handleRequest(ExecuteSystemRestartRequest.METHOD, //
+				call -> {
+					return this.handleExecuteSystemRestartRequest(call.get(EdgeKeys.USER_KEY),
+							ExecuteSystemRestartRequest.from(call.getRequest())).get();
+				});
 
-		builder.handleRequest(new GetNetworkInfo(), endpoint -> {
-			endpoint.setDescription("""
-					Gets the networkinfo.
-					""".stripIndent());
+		builder.handleRequest(new GetNetworkInfo(), //
+				endpoint -> {
+					endpoint.setDescription("""
+							Gets the networkinfo.
+							""".stripIndent());
 
-			endpoint.setGuards(EdgeGuards.roleIsAtleast(Role.OWNER));
-		}, call -> this.operatingSystem.getNetworkInfo());
+					endpoint.setGuards(EdgeGuards.roleIsAtleast(Role.OWNER));
+				}, _ -> this.operatingSystem.getNetworkInfo());
 
 	}
 

@@ -1,21 +1,21 @@
 package io.openems.edge.core.appmanager;
 
 import static io.openems.edge.common.test.DummyUser.DUMMY_ADMIN;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.UUID;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import io.openems.common.utils.JsonUtils;
 
-public class ResolveDependenciesTest {
+class ResolveDependenciesTest {
 
 	private AppManagerTestBundle testBundle;
 
-	@Before
-	public void before() throws Exception {
+	@BeforeEach
+	void before() throws Exception {
 		this.testBundle = new AppManagerTestBundle(//
 				null, MyConfig.create() //
 						.setApps(JsonUtils.buildJsonArray() //
@@ -50,7 +50,7 @@ public class ResolveDependenciesTest {
 	}
 
 	@Test
-	public void testResolveDependencies() {
+	void testResolveDependencies() {
 		assertEquals(1, this.testBundle.sut.getInstantiatedApps().size());
 		ResolveDependencies.resolveDependencies(DUMMY_ADMIN, this.testBundle.sut, this.testBundle.appManagerUtil);
 		assertEquals(4, this.testBundle.sut.getInstantiatedApps().size());

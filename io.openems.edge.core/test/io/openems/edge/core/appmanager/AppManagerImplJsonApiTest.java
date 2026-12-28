@@ -4,17 +4,17 @@ import static io.openems.edge.common.test.DummyUser.DUMMY_ADMIN;
 import static io.openems.edge.common.test.DummyUser.DUMMY_GUEST;
 import static io.openems.edge.common.test.DummyUser.DUMMY_INSTALLER;
 import static io.openems.edge.common.test.DummyUser.DUMMY_OWNER;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import com.google.gson.JsonObject;
 
@@ -40,12 +40,12 @@ import io.openems.edge.core.appmanager.jsonrpc.GetEstimatedConfiguration;
 import io.openems.edge.core.appmanager.jsonrpc.UpdateAppConfig;
 import io.openems.edge.core.appmanager.jsonrpc.UpdateAppInstance;
 
-public class AppManagerImplJsonApiTest {
+class AppManagerImplJsonApiTest {
 
 	private JsonApiBuilder routes;
 
-	@Before
-	public void before() {
+	@BeforeEach
+	void before() {
 		final var appManager = new AppManagerImpl();
 		this.routes = new JsonApiBuilder();
 
@@ -53,7 +53,7 @@ public class AppManagerImplJsonApiTest {
 	}
 
 	@Test
-	public void testGetAppsEndpoint() {
+	void testGetAppsEndpoint() {
 		testAccess(this::setupGetAppsEndpoint, Map.of(//
 				Role.ADMIN, AccessRight.ALLOWED, //
 				Role.INSTALLER, AccessRight.ALLOWED, //
@@ -63,7 +63,7 @@ public class AppManagerImplJsonApiTest {
 	}
 
 	@Test
-	public void testGetAppEndpoint() {
+	void testGetAppEndpoint() {
 		testAccess(this::setupGetAppEndpoint, Map.of(//
 				Role.ADMIN, AccessRight.ALLOWED, //
 				Role.INSTALLER, AccessRight.ALLOWED, //
@@ -73,7 +73,7 @@ public class AppManagerImplJsonApiTest {
 	}
 
 	@Test
-	public void testGetAppAssistantEndpoint() {
+	void testGetAppAssistantEndpoint() {
 		testAccess(this::setupGetAppAssistantEndpoint, Map.of(//
 				Role.ADMIN, AccessRight.ALLOWED, //
 				Role.INSTALLER, AccessRight.ALLOWED, //
@@ -83,7 +83,7 @@ public class AppManagerImplJsonApiTest {
 	}
 
 	@Test
-	public void testGetAppDescriptorEndpoint() {
+	void testGetAppDescriptorEndpoint() {
 		testAccess(this::setupGetAppDescriptorEndpoint, Map.of(//
 				Role.ADMIN, AccessRight.ALLOWED, //
 				Role.INSTALLER, AccessRight.ALLOWED, //
@@ -93,7 +93,7 @@ public class AppManagerImplJsonApiTest {
 	}
 
 	@Test
-	public void testGetAppInstancesEndpoint() {
+	void testGetAppInstancesEndpoint() {
 		testAccess(this::setupGetAppInstancesEndpoint, Map.of(//
 				Role.ADMIN, AccessRight.ALLOWED, //
 				Role.INSTALLER, AccessRight.ALLOWED, //
@@ -103,7 +103,7 @@ public class AppManagerImplJsonApiTest {
 	}
 
 	@Test
-	public void testAddAppInstanceEndpoint() {
+	void testAddAppInstanceEndpoint() {
 		testAccess(this::setupAddAppInstanceEndpoint, Map.of(//
 				Role.ADMIN, AccessRight.ALLOWED, //
 				Role.INSTALLER, AccessRight.ALLOWED, //
@@ -113,7 +113,7 @@ public class AppManagerImplJsonApiTest {
 	}
 
 	@Test
-	public void testUpdateAppInstanceEndpoint() {
+	void testUpdateAppInstanceEndpoint() {
 		testAccess(this::setupUpdateAppInstanceEndpoint, Map.of(//
 				Role.ADMIN, AccessRight.ALLOWED, //
 				Role.INSTALLER, AccessRight.ALLOWED, //
@@ -123,7 +123,7 @@ public class AppManagerImplJsonApiTest {
 	}
 
 	@Test
-	public void testDeleteAppInstanceEndpoint() {
+	void testDeleteAppInstanceEndpoint() {
 		testAccess(this::setupDeleteAppInstanceEndpoint, Map.of(//
 				Role.ADMIN, AccessRight.ALLOWED, //
 				Role.INSTALLER, AccessRight.ALLOWED, //
@@ -133,7 +133,7 @@ public class AppManagerImplJsonApiTest {
 	}
 
 	@Test
-	public void testGetEstimatedConfigurationEndpoint() {
+	void testGetEstimatedConfigurationEndpoint() {
 		testAccess(this::setupGetEstimatedConfigurationEndpoint, Map.of(//
 				Role.ADMIN, AccessRight.ALLOWED, //
 				Role.INSTALLER, AccessRight.ALLOWED, //
@@ -143,7 +143,7 @@ public class AppManagerImplJsonApiTest {
 	}
 
 	@Test
-	public void testUpdateAppConfigEndpoint() {
+	void testUpdateAppConfigEndpoint() {
 		testAccess(this::setupUpdateAppConfigEndpoint, Map.of(//
 				Role.ADMIN, AccessRight.ALLOWED, //
 				Role.INSTALLER, AccessRight.ALLOWED, //

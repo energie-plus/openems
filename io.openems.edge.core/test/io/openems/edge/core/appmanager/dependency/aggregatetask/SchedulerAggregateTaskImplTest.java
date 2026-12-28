@@ -3,12 +3,12 @@ package io.openems.edge.core.appmanager.dependency.aggregatetask;
 import static io.openems.edge.common.test.DummyUser.DUMMY_ADMIN;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import io.openems.common.session.Language;
 import io.openems.common.test.DummyConfigurationAdmin;
@@ -20,7 +20,7 @@ import io.openems.edge.core.appmanager.DummyPseudoComponentManager;
 import io.openems.edge.core.appmanager.TranslationUtil;
 import io.openems.edge.core.appmanager.dependency.Tasks;
 
-public class SchedulerAggregateTaskImplTest {
+class SchedulerAggregateTaskImplTest {
 
 	private SchedulerAggregateTask task;
 	private DummyPseudoComponentManager componentManager;
@@ -29,8 +29,8 @@ public class SchedulerAggregateTaskImplTest {
 	private ComponentAggregateTask aggregateTask;
 	private TestScheduler scheduler;
 
-	@Before
-	public void setUp() throws Exception {
+	@BeforeEach
+	void setUp() throws Exception {
 		this.componentManager = new DummyPseudoComponentManager();
 		this.cm = new DummyConfigurationAdmin();
 		this.componentUtil = new ComponentUtilImpl(this.componentManager);
@@ -44,7 +44,7 @@ public class SchedulerAggregateTaskImplTest {
 	}
 
 	@Test
-	public void testAggregate() {
+	void testAggregate() {
 		final var config = new SchedulerConfiguration("test0", "test1");
 
 		this.task.aggregate(config, null);
@@ -54,7 +54,7 @@ public class SchedulerAggregateTaskImplTest {
 	}
 
 	@Test
-	public void testCreate() throws Exception {
+	void testCreate() throws Exception {
 		final var config = new SchedulerConfiguration("test0", "test1");
 		this.componentManager.addComponent(
 				new EdgeConfig.Component("test0", "test", "Test.test", JsonUtils.buildJsonObject().build()));
@@ -67,7 +67,7 @@ public class SchedulerAggregateTaskImplTest {
 	}
 
 	@Test
-	public void testDelete() throws Exception {
+	void testDelete() throws Exception {
 		final var config = new SchedulerConfiguration("test0", "test1");
 		this.scheduler.setSchedulerIds(DUMMY_ADMIN, config.componentOrder());
 		this.task.aggregate(null, config);
@@ -76,7 +76,7 @@ public class SchedulerAggregateTaskImplTest {
 	}
 
 	@Test
-	public void testGetGeneralFailMessage() {
+	void testGetGeneralFailMessage() {
 		final var dt = TranslationUtil.enableDebugMode();
 
 		for (var l : Language.values()) {
@@ -86,7 +86,7 @@ public class SchedulerAggregateTaskImplTest {
 	}
 
 	@Test
-	public void testValidate() throws Exception {
+	void testValidate() throws Exception {
 		this.componentManager.addComponent(
 				new EdgeConfig.Component("test0", "test", "Test.test", JsonUtils.buildJsonObject().build()));
 		this.componentManager.addComponent(

@@ -3,17 +3,16 @@ package io.openems.edge.edge2edge.websocket.ess;
 import static io.openems.common.utils.IntUtils.maxInteger;
 import static io.openems.common.utils.IntUtils.minInteger;
 import static java.util.stream.Collectors.toSet;
+import static org.osgi.service.component.annotations.ReferenceCardinality.OPTIONAL;
+import static org.osgi.service.component.annotations.ReferencePolicy.DYNAMIC;
+import static org.osgi.service.component.annotations.ReferencePolicyOption.GREEDY;
 
-import org.osgi.service.cm.ConfigurationAdmin;
 import org.osgi.service.component.ComponentContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.ConfigurationPolicy;
 import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Reference;
-import org.osgi.service.component.annotations.ReferenceCardinality;
-import org.osgi.service.component.annotations.ReferencePolicy;
-import org.osgi.service.component.annotations.ReferencePolicyOption;
 import org.osgi.service.metatype.annotations.Designate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,6 +26,7 @@ import io.openems.common.exceptions.OpenemsError.OpenemsNamedException;
 import io.openems.common.exceptions.OpenemsRuntimeException;
 import io.openems.common.function.Disposable;
 import io.openems.common.jsonrpc.request.GetChannelsOfComponent;
+import io.openems.common.referencetarget.GenerateTargetsFromReferences;
 import io.openems.common.types.ChannelAddress;
 import io.openems.common.types.OpenemsType;
 import io.openems.common.utils.JsonUtils;
@@ -50,15 +50,13 @@ import io.openems.edge.ess.power.api.Power;
 		immediate = true, //
 		configurationPolicy = ConfigurationPolicy.REQUIRE //
 )
+@GenerateTargetsFromReferences("Bridge")
 public class Edge2EdgeWebsocketEssImpl extends AbstractOpenemsComponent implements ManagedSymmetricEss, AsymmetricEss,
 		SymmetricEss, Edge2EdgeWebsocketEss, Edge2EdgeWebsocket, OpenemsComponent {
 
 	private final Logger log = LoggerFactory.getLogger(Edge2EdgeWebsocketEssImpl.class);
 
-	@Reference
-	private ConfigurationAdmin cm;
-
-	@Reference(cardinality = ReferenceCardinality.OPTIONAL, policyOption = ReferencePolicyOption.GREEDY, policy = ReferencePolicy.DYNAMIC)
+	@Reference(cardinality = OPTIONAL, policyOption = GREEDY, policy = DYNAMIC)
 	private volatile Power power;
 
 	private Config config;
@@ -71,9 +69,8 @@ public class Edge2EdgeWebsocketEssImpl extends AbstractOpenemsComponent implemen
 	 *
 	 * @param bridge the bridge to bind
 	 */
-	@Reference(policy = ReferencePolicy.DYNAMIC, //
-			policyOption = ReferencePolicyOption.GREEDY, //
-			cardinality = ReferenceCardinality.OPTIONAL)
+	@Reference(policy = DYNAMIC, policyOption = GREEDY, cardinality = OPTIONAL, //
+			target = "(&(id=${config.bridge_id})(enabled=true))")
 	public void bindBridge(Edge2EdgeWebsocketBridge bridge) {
 		this.bridgeStateHandler.bindBridge(bridge);
 
@@ -118,7 +115,7 @@ public class Edge2EdgeWebsocketEssImpl extends AbstractOpenemsComponent implemen
 		);
 		this._setMaxApparentPower(Integer.MAX_VALUE); // has no effect, as long as AllowedCharge/DischargePower are null
 
-		this.bridgeStateHandler.addOnStateChangeListener((prev, current) -> {
+		this.bridgeStateHandler.addOnStateChangeListener((_, current) -> {
 			switch (current) {
 			case NOT_CONNECTED -> {
 				this._setRemoteNoComponentFault(false);
@@ -135,7 +132,7 @@ public class Edge2EdgeWebsocketEssImpl extends AbstractOpenemsComponent implemen
 			}
 		});
 
-		this.bridgeStateHandler.addOnSubscribeListener((bridge, channels) -> {
+		this.bridgeStateHandler.addOnSubscribeListener((_, channels) -> {
 			final var c = channels.stream() //
 					.filter(t -> t.accessMode() != AccessMode.WRITE_ONLY) //
 					.filter(t -> this.hasChannel(t.id()) || t.category() == ChannelCategory.STATE) //
@@ -153,18 +150,9 @@ public class Edge2EdgeWebsocketEssImpl extends AbstractOpenemsComponent implemen
 			this.channelSubscriber.setSubscribeChannels(c);
 		});
 
-		this.bridgeStateHandler.addOnUnsubscribeListener(bridge -> {
-			final var unsubscribedChannels = this.channelSubscriber.unsubscribeAll();
-
-			// reset channel values
-			for (var channelAddress : unsubscribedChannels) {
-				try {
-					final var channel = this.channel(channelAddress.getChannelId());
-					channel.setNextValue(null);
-				} catch (IllegalArgumentException e) {
-					// channel does not exist
-				}
-			}
+		this.bridgeStateHandler.addOnUnsubscribeListener(_ -> {
+			this.channelSubscriber.unsubscribeAll();
+			this.resetAllChannelsToNull();
 		});
 	}
 
@@ -172,8 +160,6 @@ public class Edge2EdgeWebsocketEssImpl extends AbstractOpenemsComponent implemen
 	protected void activate(ComponentContext context, Config config) {
 		super.activate(context, config.id(), config.alias(), config.enabled());
 		this.config = config;
-
-		OpenemsComponent.updateReferenceFilter(this.cm, this.servicePid(), "Bridge", config.bridge_id());
 
 		this.bridgeStateHandler.updateComponentId(config.enabled() ? config.remoteComponentId() : null);
 	}
@@ -226,14 +212,8 @@ public class Edge2EdgeWebsocketEssImpl extends AbstractOpenemsComponent implemen
 		return 1;
 	}
 
-	@SuppressWarnings("deprecation")
-	private boolean hasChannel(String channelId) {
-		return this._channel(channelId) != null;
-	}
-
-	@SuppressWarnings("deprecation")
 	private void createChannelIfNotExisting(GetChannelsOfComponent.ChannelRecord channel) {
-		if (this._channel(channel.id()) != null) {
+		if (this.hasChannel(channel.id())) {
 			return;
 		}
 

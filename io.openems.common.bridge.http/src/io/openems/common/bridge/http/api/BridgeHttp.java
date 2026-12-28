@@ -17,7 +17,7 @@ import io.openems.common.types.DebugMode;
 import io.openems.common.utils.JsonUtils;
 
 /**
- * HttpBridge to handle requests to a {@link Endpoint}.
+ * HttpBridge to handle requests to a {@link BridgeHttp.Endpoint}.
  * 
  * <p>
  * To get a reference to a bridge object include this in your component:
@@ -52,10 +52,10 @@ public interface BridgeHttp extends BridgeHttpEventRaiser {
 	public static int DEFAULT_READ_TIMEOUT = 5000; // 5s
 
 	/**
-	 * Creates a new builder for a {@link Endpoint} with the given url.
+	 * Creates a new builder for a {@link BridgeHttp.Endpoint} with the given url.
 	 *
 	 * @param url the url of the endpoint
-	 * @return a new {@link Endpoint.Builder} instance
+	 * @return a new {@link BridgeHttp.Endpoint.Builder} instance
 	 */
 	public static Endpoint.Builder create(String url) {
 		return new Endpoint.Builder(url);
@@ -72,14 +72,24 @@ public interface BridgeHttp extends BridgeHttpEventRaiser {
 
 		public static class Builder {
 			private final String url;
-			private HttpMethod method = HttpMethod.GET;
-			private int connectTimeout = DEFAULT_CONNECT_TIMEOUT;
-			private int readTimeout = DEFAULT_READ_TIMEOUT;
+			private HttpMethod method;
+			private int connectTimeout;
+			private int readTimeout;
 			private String body;
 			private final Map<String, String> properties = new HashMap<>();
 
 			public Builder(String url) {
+				this(url, HttpMethod.GET, DEFAULT_CONNECT_TIMEOUT, DEFAULT_READ_TIMEOUT, null, emptyMap());
+			}
+
+			Builder(String url, HttpMethod method, int connectTimeout, int readTimeout, String body,
+					Map<String, String> properties) {
 				this.url = url;
+				this.method = method;
+				this.connectTimeout = connectTimeout;
+				this.readTimeout = readTimeout;
+				this.body = body;
+				this.properties.putAll(properties);
 			}
 
 			/**
@@ -103,19 +113,23 @@ public interface BridgeHttp extends BridgeHttpEventRaiser {
 				return this;
 			}
 
+			public Builder setHeader(HttpHeader header) {
+				return this.setHeader(header.key(), header.value());
+			}
+
 			public Builder setMethod(HttpMethod method) {
 				Objects.requireNonNull(method, "Method must not be null!");
 				this.method = method;
 				return this;
 			}
 
-			public Builder setConnectTimeout(int connectTimeout) {
-				this.connectTimeout = connectTimeout;
+			public Builder setConnectTimeout(int connectTimeoutInMs) {
+				this.connectTimeout = connectTimeoutInMs;
 				return this;
 			}
 
-			public Builder setReadTimeout(int readTimeout) {
-				this.readTimeout = readTimeout;
+			public Builder setReadTimeout(int readTimeoutInMs) {
+				this.readTimeout = readTimeoutInMs;
 				return this;
 			}
 
@@ -126,12 +140,12 @@ public interface BridgeHttp extends BridgeHttpEventRaiser {
 			}
 
 			public Builder setBodyJson(JsonElement json) {
-				this.setHeader("Content-Type", "application/json");
+				this.setHeader(HttpHeader.contentType(HttpMediaType.Application.JSON));
 				return this.setBody(json.toString());
 			}
 
 			public Builder setBodyFormEncoded(Map<String, String> body) {
-				this.setHeader("Content-Type", "application/x-www-form-urlencoded");
+				this.setHeader(HttpHeader.contentType(HttpMediaType.Application.X_WWW_FORM_URLENCODED));
 				return this.setBody(UrlBuilder.encodeFormUrlencodedBody(body));
 			}
 
@@ -161,6 +175,17 @@ public interface BridgeHttp extends BridgeHttpEventRaiser {
 			Objects.requireNonNull(url, "Url of Endpoint must not be null!");
 			Objects.requireNonNull(method, "Method of Endpoint must not be null!");
 			Objects.requireNonNull(properties, "Properties of Endpoint must not be null!");
+		}
+
+		/**
+		 * Creates a {@link Builder} instance initialized with the values of this
+		 * {@link Endpoint}.
+		 * 
+		 * @return the {@link Builder}
+		 */
+		public Builder toBuilder() {
+			return new Builder(this.url, this.method, this.connectTimeout, this.readTimeout, this.body,
+					this.properties);
 		}
 
 	}

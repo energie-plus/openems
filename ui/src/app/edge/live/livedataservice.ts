@@ -1,4 +1,5 @@
 import { Directive, effect, EffectRef, Inject, inject, Injector, OnDestroy } from "@angular/core";
+import { Subscription } from "rxjs";
 import { takeUntil } from "rxjs/operators";
 import { v4 as uuidv4 } from "uuid";
 import { AssertionUtils } from "src/app/shared/utils/assertions/assertions.utils";
@@ -7,9 +8,9 @@ import { ChannelAddress, CurrentData, Edge, Service, Websocket } from "../../sha
 
 @Directive()
 export class LiveDataService extends DataService implements OnDestroy {
-
     private subscribeId: string = uuidv4();
-    private subscribedChannelAddresses: ChannelAddress[] = [];
+    private subscribedChannels: ChannelAddress[] = [];
+    private currentDataSubscription: Subscription | null = null;
     private subscription: EffectRef | null = null;
     private injector: Injector = inject(Injector);
 
@@ -18,61 +19,86 @@ export class LiveDataService extends DataService implements OnDestroy {
         @Inject(Service) protected service: Service,
     ) {
         super(service);
-
-        this.service.getCurrentEdge().then((edge) => {
-            this.edge = edge;
-            edge.currentData.pipe(takeUntil(this.stopOnDestroy))
-                .subscribe(() => this.lastUpdated.set(new Date()));
-        });
-    }
-
-    public subscribeChannels(channelAddresses: ChannelAddress[], edge: Edge | null, componentId: string) {
-
-        AssertionUtils.assertIsDefined(edge);
-
-        for (const channelAddress of channelAddresses) {
-            this.subscribedChannelAddresses.push(channelAddress);
-        }
-
-        this.subscribeId = uuidv4();
-        this.edge = edge;
-        if (channelAddresses.length != 0) {
-            edge.subscribeChannels(this.websocket, this.subscribeId, channelAddresses);
-        }
-
-        // call onCurrentData() with latest data
-        edge.currentData.pipe(takeUntil(this.stopOnDestroy)).subscribe(currentData => {
-            const allComponents: { [id: string]: any } = this.currentValue().allComponents;
-            for (const channelAddress of channelAddresses) {
-                const ca = channelAddress.toString();
-                allComponents[ca] = currentData.channel[ca];
-            }
-
-            this.currentValue.set({ allComponents: allComponents });
-            this.lastUpdated.set(new Date());
-        });
     }
 
     ngOnDestroy() {
-
         if (this == null) {
             return;
         }
 
-        this.edge?.unsubscribeFromChannels(this.subscribeId, this.websocket, this.subscribedChannelAddresses);
+        this.currentDataSubscription?.unsubscribe();
+        this.currentDataSubscription = null;
+        this.lastUpdatedSubscription?.unsubscribe();
+        this.lastUpdatedSubscription = null;
+        this.edge?.unsubscribeFromChannels(this.subscribeId, this.websocket, this.subscribedChannels);
         this.stopOnDestroy?.next();
         this.stopOnDestroy?.complete();
         this.subscription?.destroy();
     }
 
+    public subscribeChannels(channels: ChannelAddress[], edge: Edge | null, _componentId?: string) {
+        AssertionUtils.assertIsDefined(edge);
+
+        if (this.edge != null && this.edge.id !== edge.id) {
+            if (this.subscribedChannels.length > 0) {
+                this.edge.unsubscribeFromChannels(this.subscribeId, this.websocket, this.subscribedChannels);
+            }
+            this.currentDataSubscription?.unsubscribe();
+            this.currentDataSubscription = null;
+            this.lastUpdatedSubscription?.unsubscribe();
+            this.lastUpdatedSubscription = null;
+            this.subscribedChannels = [];
+            this.currentValue.set({ allComponents: {} });
+        }
+
+        const subscribedChannelIds = new Set(this.subscribedChannels.map((channel) => channel.toString()));
+        // Requested channels that are not yet subscribed
+        const unsubscribedChannels = channels.filter((channel) => !subscribedChannelIds.has(channel.toString()));
+
+        if (unsubscribedChannels.length === 0 && this.currentDataSubscription != null) {
+            return;
+        }
+
+        this.subscribedChannels.push(...unsubscribedChannels);
+
+        this.edge = edge;
+        if (this.subscribedChannels.length > 0) {
+            edge.subscribeChannels(this.websocket, this.subscribeId, this.subscribedChannels);
+        }
+
+        if (this.currentDataSubscription == null) {
+            // Subscribe once to the active edge's currentData stream
+            this.currentDataSubscription = edge.currentData
+                .pipe(takeUntil(this.stopOnDestroy))
+                .subscribe((currentData) => {
+                    this.applyCurrentData(currentData.channel);
+                });
+        } else {
+            // Apply latest cached values immediately for newly added channels
+            this.applyCurrentData(edge.currentData.value.channel);
+        }
+    }
+
     public unsubscribeFromChannels(channels: ChannelAddress[]) {
         this.lastUpdated.set(null);
         this.edge?.unsubscribeFromChannels(this.subscribeId, this.websocket, channels);
+        const channelIds = new Set(channels.map((channel) => channel.toString()));
+        this.subscribedChannels = this.subscribedChannels.filter((channel) => !channelIds.has(channel.toString()));
+
+        const remainingComponents = Object.fromEntries(
+            Object.entries(this.currentValue().allComponents).filter(([id]) => !channelIds.has(id)),
+        );
+        this.currentValue.set({ allComponents: remainingComponents });
+
+        if (this.subscribedChannels.length === 0) {
+            this.currentDataSubscription?.unsubscribe();
+            this.currentDataSubscription = null;
+        }
     }
 
     public override refresh(ev: CustomEvent) {
         this.currentValue.set({ allComponents: {} });
-        this.edge?.subscribeChannels(this.websocket, this.subscribeId, this.subscribedChannelAddresses);
+        this.edge?.subscribeChannelsWithState(this.websocket, this.subscribeId, this.subscribedChannels);
         setTimeout(() => {
             (ev.target as HTMLIonRefresherElement).complete();
         }, 1000);
@@ -81,56 +107,76 @@ export class LiveDataService extends DataService implements OnDestroy {
     /**
      * Gets the first valid --non null/undefined-- value for passed channels and unsubscribes afterwards
      *
-     * @param channelAddresses the channel addresses
-     * @returns the currentData for thes channelAddresses
+     * @param channelAddresses The channel addresses
+     * @param timeoutMs The timeout in milliseconds to wait for valid data before rejecting the promise
+     * @returns The currentData for thes channelAddresses
      */
-    public async subscribeAndGetFirstValidValueForChannels(channelAddresses: ChannelAddress[], componentId: string): Promise<CurrentData> {
+    public async subscribeAndGetFirstValidValueForChannels(
+        channelAddresses: ChannelAddress[],
+        componentId: string,
+    ): Promise<CurrentData> {
         this.subscribeChannels(channelAddresses, this.edge, componentId);
-        return new Promise<any>((res) => {
-            this.subscription = effect(() => {
-                const currentValue = this.currentValue();
-                if (!currentValue) {
-                    return;
-                }
+        return new Promise<CurrentData>((res, rej) => {
+            const subscription = effect(
+                () => {
+                    const currentValue = this.currentValue();
+                    const allValuesValid = channelAddresses.every(
+                        (channel) => currentValue.allComponents[channel.toString()] != null,
+                    );
 
-                const allValuesValid = channelAddresses.every(el => currentValue.allComponents[el.toString()] != null);
-                if (!allValuesValid) {
-                    return;
-                }
+                    if (!allValuesValid) {
+                        return;
+                    }
 
-                this.unsubscribeFromChannels(channelAddresses);
-                const allComponents: typeof currentValue.allComponents = channelAddresses.reduce((arr: typeof currentValue.allComponents, channel) => {
-                    arr[channel.toString()] = currentValue.allComponents[channel.toString()];
-                    return arr;
-                }, {});
-                currentValue.allComponents = allComponents;
-                res(currentValue);
-            }, { injector: this.injector });
+                    this.unsubscribeFromChannels(channelAddresses);
 
-            this.subscription.destroy();
+                    const allComponents = channelAddresses.reduce<CurrentData["allComponents"]>((result, channel) => {
+                        const address = channel.toString();
+                        result[address] = currentValue.allComponents[address];
+                        return result;
+                    }, {});
+                    res({ allComponents });
+                    subscription.destroy();
+                },
+                { injector: this.injector },
+            );
         });
     }
 
     /**
      * Gets the first valid --non null/undefined-- value for this channel
      *
-     * @param channelAddress the channel address
-     * @returns a non null/undefined value
+     * @param channelAddress The channel address
+     * @returns A non null/undefined value
      */
     public async getFirstValidValueForChannel<T = any>(channelAddress: ChannelAddress): Promise<T | null> {
         return new Promise<any>((res) => {
-            this.subscription = effect(() => {
-                const currentValue = this.currentValue();
+            this.subscription = effect(
+                () => {
+                    const currentValue = this.currentValue();
 
-                if (!currentValue) {
-                    res(null);
-                }
-                const channelValue = currentValue.allComponents[channelAddress.toString()];
+                    if (!currentValue) {
+                        res(null);
+                    }
+                    const channelValue = currentValue.allComponents[channelAddress.toString()];
 
-                if (channelValue != null) {
-                    res(channelValue);
-                }
-            }, { injector: this.injector });
+                    if (channelValue != null) {
+                        res(channelValue);
+                    }
+                },
+                { injector: this.injector },
+            );
         });
+    }
+
+    private applyCurrentData(channel: { [id: string]: unknown }): void {
+        const allComponents: { [id: string]: unknown } = { ...this.currentValue().allComponents };
+        for (const channelAddress of this.subscribedChannels) {
+            const ca = channelAddress.toString();
+            allComponents[ca] = channel[ca];
+        }
+
+        this.currentValue.set({ allComponents });
+        this.lastUpdated.set(new Date());
     }
 }

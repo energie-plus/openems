@@ -1,9 +1,9 @@
 package io.openems.edge.ess.generic.offgrid.statemachine;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import io.openems.common.exceptions.OpenemsError.OpenemsNamedException;
 import io.openems.edge.common.component.OpenemsComponent;
@@ -11,7 +11,7 @@ import io.openems.edge.common.test.AbstractDummyOpenemsComponent;
 import io.openems.edge.common.test.TestUtils;
 import io.openems.edge.ess.offgrid.api.OffGridSwitch;
 
-public class ContextTest {
+class ContextTest {
 
 	private static class DummyOffGridSwitch extends AbstractDummyOpenemsComponent<DummyOffGridSwitch>
 			implements OffGridSwitch {
@@ -60,7 +60,7 @@ public class ContextTest {
 	}
 
 	@Test
-	public void testIsOnGridContactorsSet() {
+	void testIsOnGridContactorsSet() {
 		var sut = new DummyOffGridSwitch("offGridSwitch0");
 		var context = new Context(null, null, null, sut, null, null);
 
@@ -86,7 +86,7 @@ public class ContextTest {
 	}
 
 	@Test
-	public void testIsOffGridContactorsSet() {
+	void testIsOffGridContactorsSet() {
 		var sut = new DummyOffGridSwitch("offGridSwitch0");
 		var context = new Context(null, null, null, sut, null, null);
 

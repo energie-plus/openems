@@ -1,0 +1,28 @@
+import { CommonModule } from "@angular/common";
+import { CUSTOM_ELEMENTS_SCHEMA, NgModule } from "@angular/core";
+import { ReactiveFormsModule } from "@angular/forms";
+import { RouterModule, Routes } from "@angular/router";
+import { IonicModule } from "@ionic/angular";
+import { TranslatePipe } from "@ngx-translate/core";
+import { NgxSpinnerModule } from "ngx-spinner";
+import { HistoryDataErrorModule } from "src/app/shared/components/history-data-error/history-data-error.module";
+import { PickdateComponentModule } from "src/app/shared/components/pickdate/pickdate.module";
+import { ControllerPeakShavingAsymmetricOverviewComponent } from "./overview/overview";
+
+const routes: Routes = [{ path: "", component: ControllerPeakShavingAsymmetricOverviewComponent }];
+
+@NgModule({
+    imports: [
+        ReactiveFormsModule,
+        CommonModule,
+        IonicModule,
+        TranslatePipe,
+        PickdateComponentModule,
+        RouterModule.forChild(routes),
+        HistoryDataErrorModule,
+        NgxSpinnerModule,
+    ],
+    exports: [RouterModule],
+    schemas: [CUSTOM_ELEMENTS_SCHEMA],
+})
+export class AsymmetricPeakShavingModule {}

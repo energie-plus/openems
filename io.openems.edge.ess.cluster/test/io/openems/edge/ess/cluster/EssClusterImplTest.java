@@ -13,9 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import io.openems.common.test.DummyConfigurationAdmin;
 import io.openems.edge.common.startstop.StartStop;
 import io.openems.edge.common.startstop.StartStopConfig;
 import io.openems.edge.common.sum.GridMode;
@@ -25,14 +24,13 @@ import io.openems.edge.ess.test.DummyManagedAsymmetricEss;
 import io.openems.edge.ess.test.DummyManagedSymmetricEss;
 import io.openems.edge.ess.test.DummyPower;
 
-public class EssClusterImplTest {
+class EssClusterImplTest {
 
 	@Test
-	public void testCluster() throws Exception {
+	void testCluster() throws Exception {
 		final var ess = new EssClusterImpl();
 		new ComponentTest(ess) //
 				.addReference("power", new DummyPower()) //
-				.addReference("cm", new DummyConfigurationAdmin()) //
 				.addReference("addEss", new DummyManagedSymmetricEss("ess1")) //
 				.addReference("addEss", new DummyManagedAsymmetricEss("ess2")) //
 				.activate(MyConfig.create() //
@@ -68,10 +66,9 @@ public class EssClusterImplTest {
 	}
 
 	@Test
-	public void testGridMode() throws Exception {
+	void testGridMode() throws Exception {
 		new ComponentTest(new EssClusterImpl()) //
 				.addReference("power", new DummyPower()) //
-				.addReference("cm", new DummyConfigurationAdmin()) //
 				.addReference("addEss", new DummyManagedSymmetricEss("ess1")) //
 				.addReference("addEss", new DummyManagedSymmetricEss("ess2")) //
 				.addReference("addEss", new DummyManagedSymmetricEss("ess3")) //
@@ -102,10 +99,9 @@ public class EssClusterImplTest {
 	}
 
 	@Test
-	public void testSoc() throws Exception {
+	void testSoc() throws Exception {
 		new ComponentTest(new EssClusterImpl()) //
 				.addReference("power", new DummyPower()) //
-				.addReference("cm", new DummyConfigurationAdmin()) //
 				.addReference("addEss", new DummyManagedSymmetricEss("ess1").withCapacity(50000)) //
 				.addReference("addEss", new DummyManagedSymmetricEss("ess2").withCapacity(3000)) //
 				.activate(MyConfig.create() //
@@ -130,10 +126,9 @@ public class EssClusterImplTest {
 	}
 
 	@Test
-	public void testStartStop() throws Exception {
+	void testStartStop() throws Exception {
 		new ComponentTest(new EssClusterImpl()) //
 				.addReference("power", new DummyPower()) //
-				.addReference("cm", new DummyConfigurationAdmin()) //
 				.addReference("addEss", new DummyManagedSymmetricEss("ess1")) //
 				.addReference("addEss", new DummyManagedSymmetricEss("ess2")) //
 				.activate(MyConfig.create() //
@@ -162,7 +157,7 @@ public class EssClusterImplTest {
 	}
 
 	@Test
-	public void testCalculateMinPowerPrecision() {
+	void testCalculateMinPowerPrecision() {
 		assertEquals(1, EssClusterImpl.calculateMinPowerPrecision(List.of(//
 				new DummyManagedSymmetricEss("ess0") //
 						.withPowerPrecision(0), //

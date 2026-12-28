@@ -1,17 +1,16 @@
 package io.openems.edge.edge2edge.websocket.genericreadcomponent;
 
 import static java.util.stream.Collectors.toSet;
+import static org.osgi.service.component.annotations.ReferenceCardinality.OPTIONAL;
+import static org.osgi.service.component.annotations.ReferencePolicy.DYNAMIC;
+import static org.osgi.service.component.annotations.ReferencePolicyOption.GREEDY;
 
-import org.osgi.service.cm.ConfigurationAdmin;
 import org.osgi.service.component.ComponentContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.ConfigurationPolicy;
 import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Reference;
-import org.osgi.service.component.annotations.ReferenceCardinality;
-import org.osgi.service.component.annotations.ReferencePolicy;
-import org.osgi.service.component.annotations.ReferencePolicyOption;
 import org.osgi.service.metatype.annotations.Designate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,6 +22,7 @@ import io.openems.common.exceptions.OpenemsError.OpenemsNamedException;
 import io.openems.common.exceptions.OpenemsException;
 import io.openems.common.function.Disposable;
 import io.openems.common.jsonrpc.request.GetChannelsOfComponent.ChannelRecord;
+import io.openems.common.referencetarget.GenerateTargetsFromReferences;
 import io.openems.common.types.ChannelAddress;
 import io.openems.common.types.OpenemsType;
 import io.openems.common.utils.JsonUtils;
@@ -42,13 +42,11 @@ import io.openems.edge.ess.power.api.Power;
 		immediate = true, //
 		configurationPolicy = ConfigurationPolicy.REQUIRE //
 )
+@GenerateTargetsFromReferences("Bridge")
 public class Edge2EdgeGenericReadComponentImpl extends AbstractOpenemsComponent
 		implements Edge2EdgeGenericReadComponent, Edge2EdgeWebsocket, OpenemsComponent {
 
 	private final Logger log = LoggerFactory.getLogger(Edge2EdgeGenericReadComponentImpl.class);
-
-	@Reference
-	private ConfigurationAdmin cm;
 
 	@Reference
 	private Power power;
@@ -63,9 +61,8 @@ public class Edge2EdgeGenericReadComponentImpl extends AbstractOpenemsComponent
 	 * 
 	 * @param bridge the bridge to bind
 	 */
-	@Reference(policy = ReferencePolicy.DYNAMIC, //
-			policyOption = ReferencePolicyOption.GREEDY, //
-			cardinality = ReferenceCardinality.OPTIONAL)
+	@Reference(policy = DYNAMIC, policyOption = GREEDY, cardinality = OPTIONAL, //
+			target = "(&(id=${config.bridge_id})(enabled=true))")
 	public void bindBridge(Edge2EdgeWebsocketBridge bridge) {
 		this.bridgeStateHandler.bindBridge(bridge);
 
@@ -105,7 +102,7 @@ public class Edge2EdgeGenericReadComponentImpl extends AbstractOpenemsComponent
 				Edge2EdgeGenericReadComponent.ChannelId.values() //
 		);
 
-		this.bridgeStateHandler.addOnStateChangeListener((prev, current) -> {
+		this.bridgeStateHandler.addOnStateChangeListener((_, current) -> {
 			switch (current) {
 			case NOT_CONNECTED -> {
 				this._setRemoteNoComponentFault(false);
@@ -122,7 +119,7 @@ public class Edge2EdgeGenericReadComponentImpl extends AbstractOpenemsComponent
 			}
 		});
 
-		this.bridgeStateHandler.addOnSubscribeListener((bridge, channels) -> {
+		this.bridgeStateHandler.addOnSubscribeListener((_, channels) -> {
 			for (var channel : channels) {
 				this.createChannelIfNotExisting(channel);
 			}
@@ -134,7 +131,7 @@ public class Edge2EdgeGenericReadComponentImpl extends AbstractOpenemsComponent
 			this.channelSubscriber.setSubscribeChannels(c);
 		});
 
-		this.bridgeStateHandler.addOnUnsubscribeListener(bridge -> {
+		this.bridgeStateHandler.addOnUnsubscribeListener(_ -> {
 			final var unsubscribedChannels = this.channelSubscriber.unsubscribeAll();
 
 			// reset channel values
@@ -154,8 +151,6 @@ public class Edge2EdgeGenericReadComponentImpl extends AbstractOpenemsComponent
 		super.activate(context, config.id(), config.alias(), config.enabled());
 		this.config = config;
 
-		OpenemsComponent.updateReferenceFilter(this.cm, this.servicePid(), "Bridge", config.bridge_id());
-
 		this.bridgeStateHandler.updateComponentId(config.enabled() ? config.remoteComponentId() : null);
 	}
 
@@ -171,9 +166,8 @@ public class Edge2EdgeGenericReadComponentImpl extends AbstractOpenemsComponent
 		this.bridgeStateHandler.deactivate();
 	}
 
-	@SuppressWarnings("deprecation")
 	private void createChannelIfNotExisting(ChannelRecord channel) {
-		if (this._channel(channel.id()) != null) {
+		if (this.hasChannel(channel.id())) {
 			return;
 		}
 

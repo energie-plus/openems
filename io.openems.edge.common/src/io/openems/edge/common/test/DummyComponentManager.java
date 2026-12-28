@@ -142,6 +142,15 @@ public class DummyComponentManager implements ComponentManager, ComponentJsonApi
 	}
 
 	@Override
+	public String resolveFactoryPid(String componentId) {
+		return this.components.stream() //
+				.filter(x -> x.id().equals(componentId)) //
+				.findFirst() //
+				.map(OpenemsComponent::serviceFactoryPid) //
+				.orElse(null);
+	}
+
+	@Override
 	public String id() {
 		return ComponentManager.SINGLETON_COMPONENT_ID;
 	}
@@ -178,21 +187,19 @@ public class DummyComponentManager implements ComponentManager, ComponentJsonApi
 			return new GetEdgeConfigResponse(call.getRequest().getId(), this.getEdgeConfig());
 		});
 
-		builder.handleRequest(new CreateComponentConfig(), endpoint -> {
-
-		}, call -> {
-			this.handleCreateComponentConfigRequest(call.get(EdgeKeys.USER_KEY), call.getRequest());
+		builder.handleRequest(new CreateComponentConfig(), call -> {
+			this.handleCreateComponentConfigRequestGuarded(call.get(EdgeKeys.USER_KEY), call.getRequest());
 			return EmptyObject.INSTANCE;
 		});
 
 		builder.handleRequest(new UpdateComponentConfig(), call -> {
-			this.handleUpdateComponentConfigRequest(call.get(EdgeKeys.USER_KEY), call.getRequest());
+			this.handleUpdateComponentConfigRequestGuarded(call.get(EdgeKeys.USER_KEY), call.getRequest());
 			return EmptyObject.INSTANCE;
 		});
 	}
 
 	@Override
-	public void handleCreateComponentConfigRequest(User user, CreateComponentConfig.Request request)
+	public void handleCreateComponentConfigRequestNonGuarded(User user, CreateComponentConfig.Request request)
 			throws OpenemsNamedException {
 		if (this.configurationAdmin == null) {
 			throw new OpenemsException("Can not create Component Config. ConfigurationAdmin is null!");
@@ -202,11 +209,11 @@ public class DummyComponentManager implements ComponentManager, ComponentJsonApi
 
 			// set properties
 			for (var property : request.properties()) {
-				var value = JsonUtils.getAsBestType(property.getValue());
+				var value = JsonUtils.getAsBestType(property.value());
 				if (value instanceof Object[] os && os.length == 0) {
 					value = new String[0];
 				}
-				config.getProperties().put(property.getName(), value);
+				config.getProperties().put(property.name(), value);
 			}
 
 		} catch (IOException e) {
@@ -216,7 +223,7 @@ public class DummyComponentManager implements ComponentManager, ComponentJsonApi
 	}
 
 	@Override
-	public void handleUpdateComponentConfigRequest(User user, UpdateComponentConfig.Request request)
+	public void handleUpdateComponentConfigRequestNonGuarded(User user, UpdateComponentConfig.Request request)
 			throws OpenemsNamedException {
 		if (this.configurationAdmin == null) {
 			throw new OpenemsException("Can not update Component Config. ConfigurationAdmin is null!");
@@ -232,7 +239,7 @@ public class DummyComponentManager implements ComponentManager, ComponentJsonApi
 				}
 				var properties = new Hashtable<String, JsonElement>();
 				for (var property : request.properties()) {
-					properties.put(property.getName(), property.getValue());
+					properties.put(property.name(), property.value());
 				}
 				configuration.update(properties);
 			}
@@ -242,7 +249,7 @@ public class DummyComponentManager implements ComponentManager, ComponentJsonApi
 	}
 
 	@Override
-	public void handleDeleteComponentConfigRequest(User user, DeleteComponentConfig.Request request)
+	public void handleDeleteComponentConfigRequestNonGuarded(User user, DeleteComponentConfig.Request request)
 			throws OpenemsNamedException {
 		if (this.configurationAdmin == null) {
 			throw new OpenemsException("Can not delete Component Config. ConfigurationAdmin is null!");

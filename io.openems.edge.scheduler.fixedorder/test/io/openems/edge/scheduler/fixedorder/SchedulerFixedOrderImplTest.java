@@ -1,11 +1,11 @@
 package io.openems.edge.scheduler.fixedorder;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
 import java.util.stream.Collectors;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import io.openems.common.exceptions.OpenemsError.OpenemsNamedException;
 import io.openems.edge.common.test.AbstractComponentTest.TestCase;
@@ -13,7 +13,7 @@ import io.openems.edge.common.test.ComponentTest;
 import io.openems.edge.controller.test.DummyController;
 import io.openems.edge.scheduler.api.Scheduler;
 
-public class SchedulerFixedOrderImplTest {
+class SchedulerFixedOrderImplTest {
 
 	private static final String SCHEDULER_ID = "scheduler0";
 
@@ -24,7 +24,7 @@ public class SchedulerFixedOrderImplTest {
 	private static final String CTRL4_ID = "ctrl4";
 
 	@Test
-	public void test() throws Exception {
+	void test() throws Exception {
 		final SchedulerFixedOrder sut = new SchedulerFixedOrderImpl();
 		var test = new ComponentTest(sut) //
 				.addComponent(new DummyController(CTRL0_ID)) //
@@ -35,13 +35,12 @@ public class SchedulerFixedOrderImplTest {
 				.activate(MyConfig.create() //
 						.setId(SCHEDULER_ID) //
 						.setControllersIds(CTRL3_ID, CTRL1_ID) //
-						.build()); //
-
-		test.next(new TestCase()); //
+						.build()) //
+				.next(new TestCase()); //
 		assertEquals(//
 				List.of(CTRL3_ID, CTRL1_ID), //
 				getControllerIds(sut));
-
+		test.deactivate();
 	}
 
 	private static List<String> getControllerIds(Scheduler scheduler) throws OpenemsNamedException {

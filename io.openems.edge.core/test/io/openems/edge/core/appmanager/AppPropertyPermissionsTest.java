@@ -6,9 +6,10 @@ import static io.openems.common.utils.JsonUtils.getAsJsonElement;
 import static io.openems.edge.common.test.DummyUser.DUMMY_ADMIN;
 import static io.openems.edge.common.test.DummyUser.DUMMY_INSTALLER;
 import static io.openems.edge.common.test.DummyUser.DUMMY_OWNER;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import com.google.common.collect.ImmutableList;
 
@@ -18,14 +19,14 @@ import io.openems.edge.app.TestPermissions;
 import io.openems.edge.core.appmanager.jsonrpc.AddAppInstance;
 import io.openems.edge.core.appmanager.jsonrpc.UpdateAppConfig;
 
-public class AppPropertyPermissionsTest {
+class AppPropertyPermissionsTest {
 
 	private AppManagerTestBundle appManagerTestBundle;
 
 	private TestPermissions testPermissions;
 
-	@Before
-	public void setUp() throws Exception {
+	@BeforeEach
+	void setUp() throws Exception {
 		this.appManagerTestBundle = new AppManagerTestBundle(null, null, t -> {
 			return ImmutableList.of(//
 					this.testPermissions = Apps.testPermissions(t) //
@@ -41,32 +42,34 @@ public class AppPropertyPermissionsTest {
 				.instance();
 	}
 
-	@Test(expected = OpenemsException.class)
-	public void testAdminOnlyAsInstaller() throws OpenemsNamedException {
+	@Test
+	void testAdminOnlyAsInstaller() throws OpenemsNamedException {
 		final var req = this.request("ADMIN_ONLY");
-		this.appManagerTestBundle.sut.handleUpdateAppConfigRequest(DUMMY_INSTALLER, req);
+		assertThrows(OpenemsException.class,
+				() -> this.appManagerTestBundle.sut.handleUpdateAppConfigRequest(DUMMY_INSTALLER, req));
 	}
 
 	@Test
-	public void testAdminOnlyAsAdmin() throws OpenemsNamedException {
+	void testAdminOnlyAsAdmin() throws OpenemsNamedException {
 		final var req = this.request("ADMIN_ONLY");
 		this.appManagerTestBundle.sut.handleUpdateAppConfigRequest(DUMMY_ADMIN, req);
 	}
 
-	@Test(expected = OpenemsException.class)
-	public void testInstallerOnlyAsOwner() throws OpenemsNamedException {
+	@Test
+	void testInstallerOnlyAsOwner() throws OpenemsNamedException {
 		final var req = this.request("INSTALLER_ONLY");
-		this.appManagerTestBundle.sut.handleUpdateAppConfigRequest(DUMMY_OWNER, req);
+		assertThrows(OpenemsException.class,
+				() -> this.appManagerTestBundle.sut.handleUpdateAppConfigRequest(DUMMY_OWNER, req));
 	}
 
 	@Test
-	public void testInstallerOnlyAsAdmin() throws OpenemsNamedException {
+	void testInstallerOnlyAsAdmin() throws OpenemsNamedException {
 		final var req = this.request("INSTALLER_ONLY");
 		this.appManagerTestBundle.sut.handleUpdateAppConfigRequest(DUMMY_ADMIN, req);
 	}
 
 	@Test
-	public void testEveryoneAsOwner() throws OpenemsNamedException {
+	void testEveryoneAsOwner() throws OpenemsNamedException {
 		final var req = this.request("EVERYONE");
 		this.appManagerTestBundle.sut.handleUpdateAppConfigRequest(DUMMY_OWNER, req);
 	}

@@ -5,9 +5,9 @@ import static io.openems.common.types.MeterType.GRID;
 import static io.openems.edge.common.test.TestUtils.withValue;
 import static io.openems.edge.timeofusetariff.test.DummyTariffGridSellProvider.fromQuarterlyGridSellPrices;
 import static io.openems.edge.timeofusetariff.test.DummyTimeOfUseTariffProvider.fromQuarterlyPrices;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import io.openems.common.exceptions.OpenemsException;
 import io.openems.common.test.DummyConfigurationAdmin;
@@ -25,10 +25,10 @@ import io.openems.edge.evcs.test.DummyManagedEvcs;
 import io.openems.edge.meter.test.DummyElectricityMeter;
 import io.openems.edge.timeofusetariff.test.DummyTariffManager;
 
-public class SumImplTest {
+class SumImplTest {
 
 	@Test
-	public void test() throws OpenemsException, Exception {
+	void test() throws OpenemsException, Exception {
 		final var clock = createDummyClock();
 		final var sut = new SumImpl();
 		final var grid = new DummyElectricityMeter("meter0") //
@@ -125,7 +125,7 @@ public class SumImplTest {
 	}
 
 	@Test
-	public void testDebugLog() throws OpenemsException, Exception {
+	void testDebugLog() throws OpenemsException, Exception {
 		final var sut = new SumImpl();
 		assertEquals("State:Ok", sut.debugLog());
 

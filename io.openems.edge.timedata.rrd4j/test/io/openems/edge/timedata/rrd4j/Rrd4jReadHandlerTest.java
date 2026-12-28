@@ -2,8 +2,8 @@ package io.openems.edge.timedata.rrd4j;
 
 import static io.openems.common.utils.ReflectionUtils.setAttributeViaReflection;
 import static java.util.stream.Collectors.toMap;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.time.ZoneId;
@@ -14,8 +14,8 @@ import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.rrd4j.core.RrdBackendFactory;
 import org.rrd4j.core.RrdDb;
 import org.rrd4j.core.RrdMemoryBackendFactory;
@@ -28,16 +28,16 @@ import io.openems.common.exceptions.OpenemsError.OpenemsNamedException;
 import io.openems.common.timedata.Resolution;
 import io.openems.common.types.ChannelAddress;
 import io.openems.common.types.OpenemsType;
+import io.openems.common.types.Tuple2;
 import io.openems.edge.common.channel.Doc;
 import io.openems.edge.common.component.OpenemsComponent;
 import io.openems.edge.common.test.AbstractDummyOpenemsComponent;
 import io.openems.edge.common.test.DummyComponentManager;
-import io.openems.edge.common.type.Tuple;
 import io.openems.edge.timedata.rrd4j.version.Version.CreateDatabaseConfig;
 import io.openems.edge.timedata.rrd4j.version.Version3Test;
 import io.openems.edge.timedata.rrd4j.version.VersionHandler;
 
-public class Rrd4jReadHandlerTest {
+class Rrd4jReadHandlerTest {
 	// starts at 1. January 2020 00:00:00
 	private static final Instant START = Instant.ofEpochSecond(1577836800L);
 
@@ -47,8 +47,8 @@ public class Rrd4jReadHandlerTest {
 	private Rrd4jReadHandler readHandler;
 	private DummyComponent dummyComponent;
 
-	@Before
-	public void setUp() throws Exception {
+	@BeforeEach
+	void setUp() throws Exception {
 		this.factory = new RrdMemoryBackendFactory();
 		final var version3 = Version3Test.createDummyVersion3();
 
@@ -73,7 +73,7 @@ public class Rrd4jReadHandlerTest {
 		final var dcm = new DummyComponentManager();
 		this.dummyComponent = new DummyComponent("comp0");
 		dcm.addComponent(this.dummyComponent);
-		final var rrd4jSupplier = new Rrd4jSupplier(this.factory, (t, u) -> {
+		final var rrd4jSupplier = new Rrd4jSupplier(this.factory, (t, _) -> {
 			return t.toString();
 		});
 
@@ -87,84 +87,84 @@ public class Rrd4jReadHandlerTest {
 	}
 
 	@Test
-	public void testGetArchivesSortedByArcStep() throws Exception {
+	void testGetArchivesSortedByArcStep() throws Exception {
 		final var sorted = Rrd4jReadHandler.getArchivesSortedByArcStep(this.db);
 		long lastStepSize = 0L;
 		for (var archive : sorted) {
-			assertTrue("The last step size should be lower than the next step size.",
-					lastStepSize < archive.getArcStep());
+			assertTrue(lastStepSize < archive.getArcStep(),
+					"The last step size should be lower than the next step size.");
 			lastStepSize = archive.getArcStep();
 		}
 
 	}
 
 	@Test
-	public void testQueryHistoricDataWithResolution1minutes() throws Exception {
+	void testQueryHistoricDataWithResolution1minutes() throws Exception {
 		assertEquals(values(//
-				Tuple.of(START.plus(0, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 0), //
-				Tuple.of(START.plus(1, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 0), //
-				Tuple.of(START.plus(2, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 0), //
-				Tuple.of(START.plus(3, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 0), //
-				Tuple.of(START.plus(4, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 0), //
-				Tuple.of(START.plus(5, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 100), //
-				Tuple.of(START.plus(6, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 100), //
-				Tuple.of(START.plus(7, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 100), //
-				Tuple.of(START.plus(8, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 100), //
-				Tuple.of(START.plus(9, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 100), //
-				Tuple.of(START.plus(10, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 200), //
-				Tuple.of(START.plus(11, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 200), //
-				Tuple.of(START.plus(12, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 200), //
-				Tuple.of(START.plus(13, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 200), //
-				Tuple.of(START.plus(14, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 200), //
-				Tuple.of(START.plus(15, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 300), //
-				Tuple.of(START.plus(16, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 300), //
-				Tuple.of(START.plus(17, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 300), //
-				Tuple.of(START.plus(18, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 300), //
-				Tuple.of(START.plus(19, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 300), //
-				Tuple.of(START.plus(20, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 400), //
-				Tuple.of(START.plus(21, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 400), //
-				Tuple.of(START.plus(22, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 400), //
-				Tuple.of(START.plus(23, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 400), //
-				Tuple.of(START.plus(24, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 400), //
-				Tuple.of(START.plus(25, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 500), //
-				Tuple.of(START.plus(26, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 500), //
-				Tuple.of(START.plus(27, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 500), //
-				Tuple.of(START.plus(28, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 500), //
-				Tuple.of(START.plus(29, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 500) //
+				Tuple2.of(START.plus(0, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 0), //
+				Tuple2.of(START.plus(1, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 0), //
+				Tuple2.of(START.plus(2, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 0), //
+				Tuple2.of(START.plus(3, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 0), //
+				Tuple2.of(START.plus(4, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 0), //
+				Tuple2.of(START.plus(5, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 100), //
+				Tuple2.of(START.plus(6, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 100), //
+				Tuple2.of(START.plus(7, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 100), //
+				Tuple2.of(START.plus(8, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 100), //
+				Tuple2.of(START.plus(9, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 100), //
+				Tuple2.of(START.plus(10, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 200), //
+				Tuple2.of(START.plus(11, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 200), //
+				Tuple2.of(START.plus(12, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 200), //
+				Tuple2.of(START.plus(13, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 200), //
+				Tuple2.of(START.plus(14, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 200), //
+				Tuple2.of(START.plus(15, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 300), //
+				Tuple2.of(START.plus(16, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 300), //
+				Tuple2.of(START.plus(17, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 300), //
+				Tuple2.of(START.plus(18, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 300), //
+				Tuple2.of(START.plus(19, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 300), //
+				Tuple2.of(START.plus(20, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 400), //
+				Tuple2.of(START.plus(21, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 400), //
+				Tuple2.of(START.plus(22, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 400), //
+				Tuple2.of(START.plus(23, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 400), //
+				Tuple2.of(START.plus(24, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 400), //
+				Tuple2.of(START.plus(25, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 500), //
+				Tuple2.of(START.plus(26, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 500), //
+				Tuple2.of(START.plus(27, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 500), //
+				Tuple2.of(START.plus(28, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 500), //
+				Tuple2.of(START.plus(29, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 500) //
 		), this.query(new Resolution(1, ChronoUnit.MINUTES)));
 	}
 
 	@Test
-	public void testQueryHistoricDataWithResolution5minutes() throws Exception {
+	void testQueryHistoricDataWithResolution5minutes() throws Exception {
 		assertEquals(values(//
-				Tuple.of(START.plus(0, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 0), //
-				Tuple.of(START.plus(5, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 100), //
-				Tuple.of(START.plus(10, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 200), //
-				Tuple.of(START.plus(15, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 300), //
-				Tuple.of(START.plus(20, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 400), //
-				Tuple.of(START.plus(25, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 500) //
+				Tuple2.of(START.plus(0, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 0), //
+				Tuple2.of(START.plus(5, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 100), //
+				Tuple2.of(START.plus(10, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 200), //
+				Tuple2.of(START.plus(15, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 300), //
+				Tuple2.of(START.plus(20, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 400), //
+				Tuple2.of(START.plus(25, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 500) //
 		), this.query(new Resolution(5, ChronoUnit.MINUTES)));
 	}
 
 	@Test
-	public void testQueryHistoricDataWithResolution10minutes() throws Exception {
+	void testQueryHistoricDataWithResolution10minutes() throws Exception {
 		assertEquals(values(//
-				Tuple.of(START.plus(0, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 50), //
-				Tuple.of(START.plus(10, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 250), //
-				Tuple.of(START.plus(20, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 450) //
+				Tuple2.of(START.plus(0, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 50), //
+				Tuple2.of(START.plus(10, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 250), //
+				Tuple2.of(START.plus(20, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 450) //
 		), this.query(new Resolution(10, ChronoUnit.MINUTES)));
 	}
 
 	@Test
-	public void testQueryHistoricDataWithResolution15minutes() throws Exception {
+	void testQueryHistoricDataWithResolution15minutes() throws Exception {
 		assertEquals(values(//
-				Tuple.of(START.plus(0, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 100), //
-				Tuple.of(START.plus(15, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 400) //
+				Tuple2.of(START.plus(0, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 100), //
+				Tuple2.of(START.plus(15, ChronoUnit.MINUTES).atZone(ZoneId.of("UTC")), 400) //
 		), this.query(new Resolution(15, ChronoUnit.MINUTES)));
 	}
 
 	@Test
-	public void testStreamRanges() throws Exception {
+	void testStreamRanges() throws Exception {
 		final var utc = ZoneId.of("UTC");
 		final var from = ZonedDateTime.of(2023, 12, 26, 0, 0, 0, 0, utc);
 		final var to = ZonedDateTime.of(2024, 3, 8, 0, 0, 0, 0, utc);
@@ -189,17 +189,18 @@ public class Rrd4jReadHandlerTest {
 
 	@SafeVarargs
 	private SortedMap<ZonedDateTime, SortedMap<ChannelAddress, JsonElement>> values(
-			Tuple<ZonedDateTime, Number>... values) {
+			Tuple2<ZonedDateTime, Number>... values) {
 		return Arrays.stream(values) //
-				.collect(toMap(Tuple::a, t -> {
+				.collect(toMap(Tuple2::a, t -> {
 					final var valueMap = new TreeMap<ChannelAddress, JsonElement>();
 					valueMap.put(this.dummyComponent.channel(DummyComponent.ChannelId.DUMMY_CHANNEL).address(),
 							new JsonPrimitive(t.b()));
 					return valueMap;
-				}, (t, u) -> u, TreeMap::new));
+				}, (_, u) -> u, TreeMap::new));
 	}
 
-	private class DummyComponent extends AbstractDummyOpenemsComponent<DummyComponent> implements OpenemsComponent {
+	private static class DummyComponent extends AbstractDummyOpenemsComponent<DummyComponent>
+			implements OpenemsComponent {
 
 		public enum ChannelId implements io.openems.edge.common.channel.ChannelId {
 			DUMMY_CHANNEL(Doc.of(OpenemsType.INTEGER)); //

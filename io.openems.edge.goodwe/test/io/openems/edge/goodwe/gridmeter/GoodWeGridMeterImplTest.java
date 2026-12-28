@@ -12,11 +12,10 @@ import static io.openems.edge.goodwe.gridmeter.GoodWeGridMeterCategory.SMART_MET
 import static io.openems.edge.goodwe.gridmeter.GoodWeGridMeterImpl.calculateRatio;
 import static io.openems.edge.goodwe.gridmeter.GoodWeGridMeterImpl.getGoodweTypeSpecificResults;
 import static io.openems.edge.goodwe.gridmeter.GoodWeGridMeterImpl.getPhaseConnectionValue;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;
 
-import io.openems.common.test.DummyConfigurationAdmin;
 import io.openems.edge.bridge.modbus.test.DummyModbusBridge;
 import io.openems.edge.common.channel.value.Value;
 import io.openems.edge.common.test.AbstractComponentTest.TestCase;
@@ -26,14 +25,13 @@ import io.openems.edge.goodwe.common.enums.GoodWeType;
 import io.openems.edge.goodwe.gridmeter.GoodWeGridMeterImpl.GoodWeTypeAndVersionSpecific;
 import io.openems.edge.meter.api.ElectricityMeter;
 
-public class GoodWeGridMeterImplTest {
+class GoodWeGridMeterImplTest {
 
 	@Test
-	public void test() throws Exception {
+	void test() throws Exception {
 		final var sut = new GoodWeGridMeterImpl();
 
 		new ComponentTest(sut) //
-				.addReference("cm", new DummyConfigurationAdmin()) //
 				.addReference("setModbus", new DummyModbusBridge("modbus0")) //
 				.addReference("serialNumberStorage", new DummySerialNumberStorage()) //
 				.activate(MyConfig.create() //
@@ -66,7 +64,7 @@ public class GoodWeGridMeterImplTest {
 	}
 
 	@Test
-	public void testMeterConnectStateConverter() throws Exception {
+	void testMeterConnectStateConverter() throws Exception {
 
 		var l1Result = getPhaseConnectionValue(L1, 0x0124);
 		var l2Result = getPhaseConnectionValue(L2, 0x0124);
@@ -98,7 +96,7 @@ public class GoodWeGridMeterImplTest {
 	}
 
 	@Test
-	public void testGetGoodweTypeSpecificReluts() throws Exception {
+	void testGetGoodweTypeSpecificReluts() throws Exception {
 		assertEquals(new GoodWeTypeAndVersionSpecific(false /* handleDspVersion4 */, false /* extendedPowerValues */),
 				getGoodweTypeSpecificResults(GoodWeType.GOODWE_5K_BT, 3));
 
@@ -126,9 +124,8 @@ public class GoodWeGridMeterImplTest {
 	}
 
 	@Test
-	public void testReadFromModbus() throws Exception {
+	void testReadFromModbus() throws Exception {
 		new ComponentTest(new GoodWeGridMeterImpl()) //
-				.addReference("cm", new DummyConfigurationAdmin()) //
 				.addReference("setModbus", new DummyModbusBridge("modbus0") //
 						.withRegisters(36003, 0, 1) // States
 						.withRegisters(35123, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) // F_GRID_R etc.
@@ -173,7 +170,7 @@ public class GoodWeGridMeterImplTest {
 	}
 
 	@Test
-	public void testAdjustCurrentSign() {
+	void testAdjustCurrentSign() {
 		{
 			var e2cConverter = GoodWeGridMeterImpl.createAdjustCurrentSign(() -> new Value<Integer>(null, -5000));
 			// postive to negative
@@ -196,9 +193,8 @@ public class GoodWeGridMeterImplTest {
 	}
 
 	@Test
-	public void testExternalMeterRatio() throws Exception {
+	void testExternalMeterRatio() throws Exception {
 		new ComponentTest(new GoodWeGridMeterImpl()) //
-				.addReference("cm", new DummyConfigurationAdmin()) //
 				.addReference("setModbus", new DummyModbusBridge("modbus0")) //
 				.addReference("serialNumberStorage", new DummySerialNumberStorage()) //
 				.activate(MyConfig.create() //
@@ -212,7 +208,6 @@ public class GoodWeGridMeterImplTest {
 						.output(EXTERNAL_METER_RATIO, 600));
 
 		new ComponentTest(new GoodWeGridMeterImpl()) //
-				.addReference("cm", new DummyConfigurationAdmin()) //
 				.addReference("setModbus", new DummyModbusBridge("modbus0")) //
 				.addReference("serialNumberStorage", new DummySerialNumberStorage()) //
 				.activate(MyConfig.create() //
@@ -226,7 +221,6 @@ public class GoodWeGridMeterImplTest {
 						.output(EXTERNAL_METER_RATIO, 100));
 
 		new ComponentTest(new GoodWeGridMeterImpl()) //
-				.addReference("cm", new DummyConfigurationAdmin()) //
 				.addReference("setModbus", new DummyModbusBridge("modbus0")) //
 				.addReference("serialNumberStorage", new DummySerialNumberStorage()) //
 				.activate(MyConfig.create() //
@@ -241,7 +235,7 @@ public class GoodWeGridMeterImplTest {
 	}
 
 	@Test
-	public void testCalculateRatio() {
+	void testCalculateRatio() {
 		assertEquals(600, calculateRatio(3000, 5).intValue());
 		assertEquals(100, calculateRatio(500, 5).intValue());
 		assertEquals(null, calculateRatio(-5, 5));

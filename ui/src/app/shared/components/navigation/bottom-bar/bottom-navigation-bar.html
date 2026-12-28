@@ -1,0 +1,15 @@
+@if (isAllowed()) {
+  <ion-footer>
+    <ion-tab-bar slot="bottom" color="primary">
+      @for (tab of tabs(); let i = $index; track i) {
+        @let isSelected = currentUrl() | arrIncludes: tab.routerLink.baseString;
+        <ion-tab-button (click)="navigationService.navigateAbsolute(tab)" [selected]="isSelected" [attr.data-tutorial-id]="tab.tourId">
+          <ion-icon [name]="isSelected ? (tab.icon.filledName ?? tab.icon.name) : tab.icon.name"></ion-icon>
+          <ion-label [class.selected]="isSelected">
+            <oe-navigation-label-line color="--ion-color-text-dark-contrast" [nodeLabel]="tab.label"></oe-navigation-label-line>
+          </ion-label>
+        </ion-tab-button>
+      }
+    </ion-tab-bar>
+  </ion-footer>
+}

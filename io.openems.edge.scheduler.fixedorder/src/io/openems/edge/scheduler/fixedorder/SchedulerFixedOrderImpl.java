@@ -24,7 +24,8 @@ import io.openems.edge.scheduler.api.Scheduler;
 		immediate = true, //
 		configurationPolicy = ConfigurationPolicy.REQUIRE //
 )
-public class SchedulerFixedOrderImpl extends AbstractOpenemsComponent implements SchedulerFixedOrder, Scheduler {
+public class SchedulerFixedOrderImpl extends AbstractOpenemsComponent
+		implements SchedulerFixedOrder, Scheduler, OpenemsComponent {
 
 	private final LinkedHashSet<String> controllerIds = new LinkedHashSet<>();
 
@@ -57,7 +58,7 @@ public class SchedulerFixedOrderImpl extends AbstractOpenemsComponent implements
 	private synchronized void applyConfig(Config config) {
 		this.controllerIds.clear();
 		for (String id : config.controllers_ids()) {
-			if (id.equals("")) {
+			if (id.isEmpty()) {
 				continue;
 			}
 			this.controllerIds.add(id);

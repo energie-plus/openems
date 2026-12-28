@@ -9,7 +9,7 @@ import io.openems.edge.bridge.http.cycle.dummy.DummyCycleSubscriber;
 import io.openems.edge.common.test.AbstractComponentTest.TestCase;
 import io.openems.edge.common.test.ComponentTest;
 
-public class PvInverterKostalPikoImplTest {
+class PvInverterKostalPikoImplTest {
 
 	private static final String COMPONENT_ID = "pvinverter0";
 
@@ -102,8 +102,8 @@ public class PvInverterKostalPikoImplTest {
 			""";
 
 	@Test
-	public void test() throws Exception {
-		final var httpTestBundle = new DummyBridgeHttpBundle();
+	void test() throws Exception {
+		final var httpTestBundle = DummyBridgeHttpBundle.of();
 		final var dummyCycleSubscriber = new DummyCycleSubscriber();
 
 		new ComponentTest(new PvInverterKostalPikoImpl()) //
@@ -139,8 +139,8 @@ public class PvInverterKostalPikoImplTest {
 	}
 
 	@Test
-	public void testWithNoData() throws Exception {
-		final var httpTestBundle = new DummyBridgeHttpBundle();
+	void testWithNoData() throws Exception {
+		final var httpTestBundle = DummyBridgeHttpBundle.of();
 		final var dummyCycleSubscriber = new DummyCycleSubscriber();
 
 		final String noDataHtml = """

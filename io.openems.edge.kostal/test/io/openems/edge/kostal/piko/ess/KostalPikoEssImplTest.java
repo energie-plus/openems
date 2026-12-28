@@ -1,17 +1,15 @@
 package io.openems.edge.kostal.piko.ess;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
-import io.openems.common.test.DummyConfigurationAdmin;
 import io.openems.edge.common.test.ComponentTest;
 import io.openems.edge.kostal.piko.core.impl.KostalPikoCoreImpl;
 
-public class KostalPikoEssImplTest {
+class KostalPikoEssImplTest {
 
 	@Test
-	public void test() throws Exception {
+	void test() throws Exception {
 		new ComponentTest(new KostalPikoEssImpl()) //
-				.addReference("cm", new DummyConfigurationAdmin()) // #
 				.addReference("setCore", new KostalPikoCoreImpl()) //
 				.activate(MyConfig.create() //
 						.setId("ess0") //

@@ -5,6 +5,7 @@ import static io.openems.edge.app.common.props.CommonProps.defaultDef;
 import static io.openems.edge.app.common.props.CommunicationProps.modbusUnitId;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.function.Function;
@@ -44,6 +45,7 @@ import io.openems.edge.core.appmanager.AppManagerUtil;
 import io.openems.edge.core.appmanager.AppManagerUtilSupplier;
 import io.openems.edge.core.appmanager.ComponentUtil;
 import io.openems.edge.core.appmanager.ConfigurationTarget;
+import io.openems.edge.core.appmanager.EMobilityApp;
 import io.openems.edge.core.appmanager.HostSupplier;
 import io.openems.edge.core.appmanager.InterfaceConfiguration;
 import io.openems.edge.core.appmanager.MetaSupplier;
@@ -88,7 +90,7 @@ import io.openems.edge.core.appmanager.jsonrpc.SwitchEvcsEvse;
  */
 @Component(name = "App.Evcs.Keba")
 public class KebaEvcs extends AbstractOpenemsAppWithProps<KebaEvcs, Property, Parameter.BundleParameter>
-		implements OpenemsApp, HostSupplier, MetaSupplier, AppManagerUtilSupplier {
+		implements OpenemsApp, HostSupplier, MetaSupplier, AppManagerUtilSupplier, EMobilityApp {
 
 	public enum Property implements Type<Property, KebaEvcs, Parameter.BundleParameter>, Nameable {
 		// Component-IDs
@@ -106,7 +108,7 @@ public class KebaEvcs extends AbstractOpenemsAppWithProps<KebaEvcs, Property, Pa
 
 		MODBUS_UNIT_ID(AppDef.copyOfGeneric(modbusUnitId(), def -> def //
 				.setDefaultValue(255)//
-				.wrapField((app, property, l, parameter, field) -> {
+				.wrapField((_, _, _, _, field) -> {
 					final var hardwareType = Exp.currentModelValue(HARDWARE_TYPE)//
 							.equal(Exp.staticValue(KebaHardwareType.P40));
 					final var architectureType = Exp.currentModelValue(ARCHITECTURE_TYPE)//
@@ -115,13 +117,13 @@ public class KebaEvcs extends AbstractOpenemsAppWithProps<KebaEvcs, Property, Pa
 				}))), //
 
 		READ_ONLY(EvcsProps.readOnly()//
-				.wrapField((app, property, l, parameter, field) -> {
+				.wrapField((_, _, _, _, field) -> {
 					field.onlyShowIf(Exp.currentModelValue(ARCHITECTURE_TYPE)//
 							.equal(Exp.staticValue(EMobilityArchitectureType.EVCS)));
 				})), //
 		HAS_S10_PHASE_SWITCHING(AppDef.copyOfGeneric(defaultDef())//
 				.setTranslatedLabel("App.Evse.Keba.s10phaseswitch.label") //
-				.setField(JsonFormlyUtil::buildCheckboxFromNameable, (app, property, l, parameter, field) -> {
+				.setField(JsonFormlyUtil::buildCheckboxFromNameable, (_, _, _, _, field) -> {
 					final var hardwareType = Exp.currentModelValue(HARDWARE_TYPE)//
 							.equal(Exp.staticValue(KebaHardwareType.P30));
 					final var architectureType = Exp.currentModelValue(ARCHITECTURE_TYPE)//
@@ -133,17 +135,17 @@ public class KebaEvcs extends AbstractOpenemsAppWithProps<KebaEvcs, Property, Pa
 				.setRequired(true) //
 				.setTranslatedLabel("App.Evse.pickVehicleId.label")//
 				.setTranslatedDescription("App.Evse.pickVehicleId.description") //
-				.wrapField((app, property, l, parameter, field) -> {
+				.wrapField((_, _, _, _, field) -> {
 					field.onlyShowIf(Exp.currentModelValue(ARCHITECTURE_TYPE)//
 							.equal(Exp.staticValue(EMobilityArchitectureType.EVSE)));
 				})), //
-		CONFIGURE_VEHICLE(EvseProps.configureVehicle()
-				.wrapField((app, property, l, parameter, field) -> {
+		CONFIGURE_VEHICLE(EvseProps.configureVehicle() //
+				.wrapField((_, _, _, _, field) -> {
 					field.onlyShowIf(Exp.currentModelValue(Property.ARCHITECTURE_TYPE)//
 							.equal(Exp.staticValue(EMobilityArchitectureType.EVSE)));
 				})), //
 		WIRING(AppDef.copyOfGeneric(EvseProps.wiring())//
-				.wrapField((app, property, l, parameter, field) -> {
+				.wrapField((_, _, _, _, field) -> {
 					field.onlyShowIf(Exp.currentModelValue(ARCHITECTURE_TYPE)//
 							.equal(Exp.staticValue(EMobilityArchitectureType.EVSE)));
 				})), //
@@ -151,7 +153,7 @@ public class KebaEvcs extends AbstractOpenemsAppWithProps<KebaEvcs, Property, Pa
 				.setAllowedToSave(false)), //
 		MAX_HARDWARE_POWER(AppDef.copyOfGeneric(//
 				EvcsProps.clusterMaxHardwarePowerSingleCp(MAX_HARDWARE_POWER_ACCEPT_PROPERTY, EVCS_ID))
-				.wrapField((app, property, l, parameter, field) -> {
+				.wrapField((app, _, _, _, field) -> {
 					final var existingEvcs = EvcsProps.getEvcsComponents(app.getComponentUtil());
 					if (existingEvcs.isEmpty()) {
 						return;
@@ -172,6 +174,7 @@ public class KebaEvcs extends AbstractOpenemsAppWithProps<KebaEvcs, Property, Pa
 		PHASE_ROTATION(AppDef.copyOfGeneric(EvcsProps.phaseRotation())), //
 		// Properties for P40 app
 		MODBUS_ID(AppDef.componentId("modbus0")), //
+		NAVIGATION_MIGRATION_ACKNOWLEDGEMENT(EvseProps.acknowledgeNavigationMigration(EVCS_ID, ARCHITECTURE_TYPE)), //
 		;
 
 		private final AppDef<? super KebaEvcs, ? super Property, ? super BundleParameter> def;
@@ -415,5 +418,10 @@ public class KebaEvcs extends AbstractOpenemsAppWithProps<KebaEvcs, Property, Pa
 				SwitchEvcsEvse.METHOD // switch method name
 		));
 		return flags.toArray(Flag[]::new);
+	}
+
+	@Override
+	public List<EMobilityArchitectureType> supportedArchitectureTypes() {
+		return List.of(EMobilityArchitectureType.EVCS, EMobilityArchitectureType.EVSE);
 	}
 }

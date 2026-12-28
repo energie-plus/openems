@@ -1,7 +1,7 @@
 package io.openems.edge.meter.opendtu;
 
 import static io.openems.common.types.MeterType.PRODUCTION;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;
 
@@ -18,12 +18,12 @@ import io.openems.edge.meter.api.ElectricityMeter;
 import io.openems.edge.pvinverter.api.ManagedSymmetricPvInverter;
 import io.openems.edge.timedata.test.DummyTimedata;
 
-public class MeterOpenDtuImplTest {
+class MeterOpenDtuImplTest {
 
 	@Test
-	public void test() throws Exception {
+	void test() throws Exception {
 		final var odtu = new MeterOpenDtuImpl();
-		final var httpTestBundle = new DummyBridgeHttpBundle();
+		final var httpTestBundle = DummyBridgeHttpBundle.of();
 		final var dummyCycleSubscriber = new DummyCycleSubscriber();
 		new ComponentTest(odtu) //
 				.addReference("httpBridgeFactory", httpTestBundle.factory()) //

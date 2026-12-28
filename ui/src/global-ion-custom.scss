@@ -22,6 +22,22 @@
     padding-right: 0;
 }
 
+.ion-padding-half {
+    padding: calc(var(--ion-padding) / 2);
+}
+
+.ion-padding-top-half {
+    padding-top: calc(var(--ion-padding) / 2);
+}
+
+.ion-padding-right-half {
+    padding-right: calc(var(--ion-padding) / 2);
+}
+
+.ion-padding-top-double {
+    padding-top: calc(var(--ion-padding) * 2);
+}
+
 .ion-padding-top-triple {
     padding-top: calc(var(--ion-padding) * 3);
 }
@@ -43,12 +59,12 @@
     font-size: medium !important;
 }
 
-.ion-font-size-large {
-    font-size: large !important;
+.ion-font-size-xxx-large {
+    font-size: xxx-large !important;
 }
 
-.ion-font-size-smaller {
-    font-size: smaller !important;
+.ion-font-size-xx-large {
+    font-size: xx-large !important;
 }
 
 .ion-font-size-smaller {
@@ -79,6 +95,14 @@
     font-weight: bolder;
 }
 
+.ion-font-color-danger {
+    color: var(--ion-color-danger);
+}
+
+.ion-border-danger {
+    border: 0.15em solid var(--ion-color-danger);
+}
+
 /** Text */
 .ion-text-align-center {
     text-align: center;
@@ -86,6 +110,18 @@
 
 .ion-text-align-right {
     text-align: right;
+}
+
+.ion-text-align-left {
+    text-align: left;
+}
+
+.ion-text-transform-no {
+    text-transform: none;
+}
+
+.ion-text-font-style-italic {
+    font-style: italic !important;
 }
 
 /** Others */
@@ -195,6 +231,48 @@
     justify-self: end;
 }
 
+.ion-justify-content-space-between {
+    justify-content: space-between !important;
+}
+.ion-justify-content-end {
+    justify-content: end !important;
+}
+
+.ion-margin-left-double {
+    margin-left: calc(var(--ion-padding) * 2);
+}
+
+.ion-margin-left {
+    margin-left: var(--ion-padding);
+}
+
 .ion-margin-right {
     margin-right: var(--ion-margin);
+}
+
+.ion-margin-top-triple {
+    margin-top: calc(var(--ion-margin) * 3);
+}
+
+.ion-no-margin-right {
+    margin-right: 0 !important;
+}
+.ion-no-margin-left {
+    margin-left: 0;
+}
+
+.ion-position-sticky {
+    position: sticky;
+    top: 0;
+}
+
+.ion-background-color {
+    background-color: var(--ion-background-color) !important;
+}
+
+.ion-no-margin-bottom {
+    margin-bottom: 0 !important;
+}
+.ion-no-margin-top {
+    margin-top: 0 !important;
 }

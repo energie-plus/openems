@@ -1,9 +1,8 @@
 package io.openems.edge.goodwe.charger.twostring;
 
 import io.openems.common.test.AbstractComponentConfig;
-import io.openems.common.utils.ConfigUtils;
 
-@SuppressWarnings("all")
+@SuppressWarnings({ "all", "deprecation" })
 public class MyConfig extends AbstractComponentConfig implements Config {
 
 	public static class Builder {
@@ -63,10 +62,5 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 	@Override
 	public PvPort pvPort() {
 		return this.builder.pvPort;
-	}
-
-	@Override
-	public String essOrBatteryInverter_target() {
-		return ConfigUtils.generateReferenceTargetFilter(this.id(), this.essOrBatteryInverter_id());
 	}
 }

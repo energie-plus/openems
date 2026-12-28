@@ -1,7 +1,5 @@
 package io.openems.edge.controller.evse.cluster;
 
-import static io.openems.common.utils.ConfigUtils.generateReferenceTargetFilter;
-
 import io.openems.common.test.AbstractComponentConfig;
 
 @SuppressWarnings("all")
@@ -10,6 +8,7 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 	public static class Builder {
 		private String id;
 		private DistributionStrategy distributionStrategy;
+		private boolean surplusEssHasPriority = false;
 		private String[] ctrlIds;
 		private LogVerbosity logVerbosity;
 
@@ -23,6 +22,11 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 
 		public Builder setDistributionStrategy(DistributionStrategy distributionStrategy) {
 			this.distributionStrategy = distributionStrategy;
+			return this;
+		}
+
+		public Builder setSurplusEssHasPriority(boolean surplusEssHasPriority) {
+			this.surplusEssHasPriority = surplusEssHasPriority;
 			return this;
 		}
 
@@ -63,13 +67,13 @@ public class MyConfig extends AbstractComponentConfig implements Config {
 	}
 
 	@Override
-	public String[] ctrl_ids() {
-		return this.builder.ctrlIds;
+	public boolean surplusEssHasPriority() {
+		return this.builder.surplusEssHasPriority;
 	}
 
 	@Override
-	public String ctrls_target() {
-		return generateReferenceTargetFilter(this.id(), this.ctrl_ids());
+	public String[] ctrl_ids() {
+		return this.builder.ctrlIds;
 	}
 
 	@Override

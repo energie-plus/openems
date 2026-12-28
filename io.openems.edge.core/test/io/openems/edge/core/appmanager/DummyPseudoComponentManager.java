@@ -1,7 +1,10 @@
 package io.openems.edge.core.appmanager;
 
+import static io.openems.common.utils.GathererUtils.filterIsInstance;
+
 import java.io.IOException;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Dictionary;
@@ -35,7 +38,6 @@ import io.openems.common.jsonrpc.type.DeleteComponentConfig;
 import io.openems.common.jsonrpc.type.UpdateComponentConfig;
 import io.openems.common.types.EdgeConfig;
 import io.openems.common.types.EdgeConfig.ActualEdgeConfig;
-import io.openems.common.types.EdgeConfig.Component;
 import io.openems.common.utils.JsonUtils;
 import io.openems.common.utils.StreamUtils;
 import io.openems.edge.common.channel.Channel;
@@ -103,8 +105,7 @@ public class DummyPseudoComponentManager implements ComponentManager {
 	@Override
 	public <T extends OpenemsComponent> List<T> getEnabledComponentsOfType(Class<T> clazz) {
 		return this.getEnabledComponents().stream() //
-				.filter(clazz::isInstance) //
-				.map(clazz::cast) //
+				.gather(filterIsInstance(clazz)) //
 				.collect(Collectors.toList());
 	}
 
@@ -155,7 +156,14 @@ public class DummyPseudoComponentManager implements ComponentManager {
 	}
 
 	@Override
-	public void handleCreateComponentConfigRequest(//
+	public String resolveFactoryPid(String componentId) {
+		return this.getEdgeConfig().getComponent(componentId) //
+				.map(EdgeConfig.Component::getFactoryId) //
+				.orElse(null);
+	}
+
+	@Override
+	public void handleCreateComponentConfigRequestNonGuarded(//
 			final User user, //
 			final CreateComponentConfig.Request request //
 	) throws OpenemsNamedException {
@@ -170,19 +178,21 @@ public class DummyPseudoComponentManager implements ComponentManager {
 	}
 
 	@Override
-	public void handleUpdateComponentConfigRequest(//
+	public void handleUpdateComponentConfigRequestNonGuarded(//
 			final User user, //
 			final UpdateComponentConfig.Request request //
 	) throws OpenemsNamedException {
 		final var foundComponent = this.getPossiblyDisabledComponent(request.componentId());
 
 		if (foundComponent instanceof DummyOpenemsComponent) {
+			final var fullProps = new ArrayList<>(this.removeComponentsAndGetProperties(request));
+			fullProps.addAll(request.properties());
+
 			final var component = componentOf(//
 					request.componentId(), //
 					foundComponent.serviceFactoryPid(), //
-					request.properties() //
+					fullProps //
 			);
-			this.components.removeIf(t -> t.id().equals(request.componentId()));
 			this.components.add(component);
 		}
 		if (this.configurationAdmin == null) {
@@ -199,7 +209,7 @@ public class DummyPseudoComponentManager implements ComponentManager {
 				}
 				var properties = new Hashtable<String, JsonElement>();
 				for (var property : request.properties()) {
-					properties.put(property.getName(), property.getValue());
+					properties.put(property.name(), property.value());
 				}
 				configuration.update(properties);
 			}
@@ -209,7 +219,7 @@ public class DummyPseudoComponentManager implements ComponentManager {
 	}
 
 	@Override
-	public void handleDeleteComponentConfigRequest(//
+	public void handleDeleteComponentConfigRequestNonGuarded(//
 			final User user, //
 			final DeleteComponentConfig.Request request //
 	) throws OpenemsNamedException {
@@ -243,6 +253,26 @@ public class DummyPseudoComponentManager implements ComponentManager {
 		this.addComponent(component.toEdgeConfigComponent());
 	}
 
+	private List<UpdateComponentConfigRequest.Property> removeComponentsAndGetProperties(//
+			UpdateComponentConfig.Request request //
+	) {
+		final var componentsToDelete = this.components.stream() //
+				.filter(t -> t.id().equals(request.componentId())) //
+				.toList();
+		this.components.removeAll(componentsToDelete);
+
+		return componentsToDelete.stream() //
+				.map(t -> t instanceof DummyOpenemsComponent(EdgeConfig.Component c) ? c.getProperties()
+						: Collections.<String, JsonElement>emptyMap()) //
+				.reduce(new HashMap<>(), (hashMap, stringJsonElementMap) -> {
+					hashMap.putAll(stringJsonElementMap);
+					return hashMap;
+				}).entrySet().stream() //
+				.filter(p -> request.properties().stream().noneMatch(rp -> rp.name().equals(p.getKey()))) //
+				.map(p -> new UpdateComponentConfigRequest.Property(p.getKey(), p.getValue())) //
+				.toList();
+	}
+
 	private static OpenemsComponent componentOf(//
 			String componentId, //
 			String factoryId, //
@@ -251,14 +281,14 @@ public class DummyPseudoComponentManager implements ComponentManager {
 		final var alias = new AtomicReference<String>("");
 		final var props = properties.stream() //
 				.filter(prop -> {
-					if (prop.getName().equalsIgnoreCase("alias")) {
-						alias.set(prop.getValue().getAsString());
+					if (prop.name().equalsIgnoreCase("alias")) {
+						alias.set(prop.value().getAsString());
 						return false;
 					}
 					return true;
 				}) //
-				.collect(JsonUtils.toJsonObject(UpdateComponentConfigRequest.Property::getName,
-						UpdateComponentConfigRequest.Property::getValue));
+				.collect(JsonUtils.toJsonObject(UpdateComponentConfigRequest.Property::name,
+						UpdateComponentConfigRequest.Property::value));
 		final var component = new EdgeConfig.Component(//
 				componentId, //
 				alias.get(), //
@@ -272,14 +302,7 @@ public class DummyPseudoComponentManager implements ComponentManager {
 		this.configurationAdmin = configurationAdmin;
 	}
 
-	private static final class DummyOpenemsComponent implements OpenemsComponent {
-
-		private final EdgeConfig.Component component;
-
-		public DummyOpenemsComponent(Component component) {
-			super();
-			this.component = component;
-		}
+	private record DummyOpenemsComponent(EdgeConfig.Component component) implements OpenemsComponent {
 
 		@Override
 		public String id() {
@@ -338,7 +361,7 @@ public class DummyPseudoComponentManager implements ComponentManager {
 								}
 								return t;
 							}, //
-							(t, u) -> {
+							(_, u) -> {
 								// duplicates take second
 								return u;
 							}, //

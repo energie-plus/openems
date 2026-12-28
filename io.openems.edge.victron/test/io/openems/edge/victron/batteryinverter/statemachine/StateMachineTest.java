@@ -1,24 +1,24 @@
 package io.openems.edge.victron.batteryinverter.statemachine;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Tests for the Victron State Machine.
  */
-public class StateMachineTest {
+class StateMachineTest {
 
 	@Test
-	public void testStateMachineCreation() {
+	void testStateMachineCreation() {
 		var stateMachine = new StateMachine(StateMachine.State.UNDEFINED);
 		assertNotNull(stateMachine);
 		assertEquals(StateMachine.State.UNDEFINED, stateMachine.getCurrentState());
 	}
 
 	@Test
-	public void testStateMachineStates() {
+	void testStateMachineStates() {
 		// Test all states can be set as initial state
 		for (var state : StateMachine.State.values()) {
 			var stateMachine = new StateMachine(state);
@@ -27,7 +27,7 @@ public class StateMachineTest {
 	}
 
 	@Test
-	public void testStateValues() {
+	void testStateValues() {
 		var states = StateMachine.State.values();
 		assertNotNull(states);
 
@@ -42,7 +42,7 @@ public class StateMachineTest {
 	}
 
 	@Test
-	public void testStateIntValues() {
+	void testStateIntValues() {
 		assertEquals(-1, StateMachine.State.UNDEFINED.getValue());
 		assertEquals(10, StateMachine.State.GO_RUNNING.getValue());
 		assertEquals(11, StateMachine.State.RUNNING.getValue());
@@ -52,7 +52,7 @@ public class StateMachineTest {
 	}
 
 	@Test
-	public void testStateHandlers() {
+	void testStateHandlers() {
 		// Verify handlers are instantiated
 		assertNotNull(new UndefinedHandler());
 		assertNotNull(new GoRunningHandler());
@@ -63,13 +63,13 @@ public class StateMachineTest {
 	}
 
 	@Test
-	public void testGetStateHandler() {
+	void testGetStateHandler() {
 		var stateMachine = new StateMachine(StateMachine.State.UNDEFINED);
 
 		// Test that all states return a non-null handler
 		for (var state : StateMachine.State.values()) {
 			var handler = stateMachine.getStateHandler(state);
-			assertNotNull("Handler for state " + state + " should not be null", handler);
+			assertNotNull(handler, "Handler for state " + state + " should not be null");
 		}
 	}
 

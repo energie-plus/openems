@@ -27,7 +27,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
 
 import io.openems.backend.common.component.AbstractOpenemsBackendComponent;
-import io.openems.backend.common.debugcycle.DebugLoggable;
 import io.openems.backend.common.edge.EdgeManager;
 import io.openems.backend.common.jsonrpc.JsonRpcRequestHandler;
 import io.openems.backend.common.jsonrpc.request.GetEdgesChannelsValuesRequest;
@@ -49,6 +48,7 @@ import io.openems.common.jsonrpc.base.JsonrpcResponseSuccess;
 import io.openems.common.jsonrpc.request.ComponentJsonApiRequest;
 import io.openems.common.jsonrpc.request.EdgeRpcRequest;
 import io.openems.common.jsonrpc.request.SetGridConnScheduleRequest;
+import io.openems.common.logger.DebugLoggable;
 import io.openems.common.session.Role;
 import io.openems.common.types.DebugMode;
 
@@ -107,7 +107,7 @@ public class CoreJsonRpcRequestHandlerImpl extends AbstractOpenemsBackendCompone
 				config.queryThreadPoolSize(), 0L, TimeUnit.MILLISECONDS,
 				new LinkedBlockingQueue<>(config.queryThreadPoolMaxQueueSize()), //
 				Thread.ofVirtual().name("CoreJsonRpcRequestHandler.Timedata.Request-", 0).factory(), //
-				(r, executor) -> {
+				(_, _) -> {
 					// Custom RejectedExecutionHandler; avoid throwing a RejectedExecutionException
 					this.rejectedExecutionCount.incrementAndGet();
 				});
@@ -166,7 +166,7 @@ public class CoreJsonRpcRequestHandlerImpl extends AbstractOpenemsBackendCompone
 		Map<String, EdgeInfo> result = new HashMap<>();
 		for (var edgeId : request.edgeIds) {
 			// assure read permissions of this User for this Edge.
-			this.metadata.assertUserRole(user, edgeId, Role.GUEST, GetEdgesStatusRequest.METHOD);
+			this.metadata.assertRoleIsAtLeast(user, edgeId, Role.GUEST, GetEdgesStatusRequest.METHOD);
 
 			var edgeOpt = this.metadata.getEdge(edgeId);
 			if (edgeOpt.isPresent()) {
@@ -192,7 +192,7 @@ public class CoreJsonRpcRequestHandlerImpl extends AbstractOpenemsBackendCompone
 		var response = new GetEdgesChannelsValuesResponse(messageId);
 		for (String edgeId : request.getEdgeIds()) {
 			// assure read permissions of this User for this Edge.
-			this.metadata.assertUserRole(user, edgeId, Role.GUEST, GetEdgesChannelsValuesRequest.METHOD);
+			this.metadata.assertRoleIsAtLeast(user, edgeId, Role.GUEST, GetEdgesChannelsValuesRequest.METHOD);
 
 			var data = this.edgeManager.getChannelValues(edgeId, request.getChannels());
 			for (var entry : data.entrySet()) {
@@ -215,7 +215,7 @@ public class CoreJsonRpcRequestHandlerImpl extends AbstractOpenemsBackendCompone
 			SetGridConnScheduleRequest setGridConnScheduleRequest) throws OpenemsNamedException {
 		var edgeId = setGridConnScheduleRequest.getEdgeId();
 
-		final var role = this.metadata.assertUserRole(user, edgeId, Role.ADMIN, SetGridConnScheduleRequest.METHOD);
+		final var role = this.metadata.assertRoleIsAtLeast(user, edgeId, Role.ADMIN, SetGridConnScheduleRequest.METHOD);
 
 		// wrap original request inside ComponentJsonApiRequest
 		var componentId = "ctrlBalancingSchedule0"; // TODO find dynamic Component-ID of BalancingScheduleController

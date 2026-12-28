@@ -12,7 +12,6 @@ import java.time.ZoneId;
 import io.openems.common.OpenemsConstants;
 import io.openems.common.channel.AccessMode;
 import io.openems.common.channel.Unit;
-import io.openems.common.jscalendar.JSCalendar;
 import io.openems.common.oem.OpenemsEdgeOem;
 import io.openems.common.types.OpenemsType;
 import io.openems.edge.common.channel.BooleanReadChannel;
@@ -23,6 +22,8 @@ import io.openems.edge.common.channel.value.Value;
 import io.openems.edge.common.currency.Currency;
 import io.openems.edge.common.meta.types.Coordinates;
 import io.openems.edge.common.meta.types.CountryCode;
+import io.openems.edge.common.meta.types.Environment;
+import io.openems.edge.common.meta.types.GridLimit;
 import io.openems.edge.common.meta.types.SubdivisionCode;
 import io.openems.edge.common.modbusslave.ModbusSlave;
 import io.openems.edge.common.modbusslave.ModbusSlaveNatureTable;
@@ -77,6 +78,17 @@ public interface Meta extends ModbusSlave {
 		 * </ul>
 		 */
 		IS_ESS_CHARGE_FROM_GRID_ALLOWED(Doc.of(BOOLEAN)//
+				.persistencePriority(HIGH)), //
+
+		/**
+		 * Is it allowed to discharge the ESS to Grid?.
+		 *
+		 * <ul>
+		 * <li>Interface: Meta
+		 * <li>Type: Boolean
+		 * </ul>
+		 */
+		IS_ESS_DISCHARGE_TO_GRID_ALLOWED(Doc.of(BOOLEAN)//
 				.persistencePriority(HIGH)), //
 
 		/**
@@ -167,6 +179,15 @@ public interface Meta extends ModbusSlave {
 	}
 
 	/**
+	 * Gets the Channel for {@link ChannelId#IS_ESS_DISCHARGE_TO_GRID_ALLOWED}.
+	 *
+	 * @return the Channel
+	 */
+	public default BooleanReadChannel getIsEssDischargeToGridAllowedChannel() {
+		return this.channel(ChannelId.IS_ESS_DISCHARGE_TO_GRID_ALLOWED);
+	}
+
+	/**
 	 * Gets whether charging the ESS from grid is allowed. See
 	 * {@link ChannelId#GRID_FEED_IN_LIMITATION_TYPE}.
 	 *
@@ -186,6 +207,13 @@ public interface Meta extends ModbusSlave {
 	}
 
 	/**
+	 * Returns the installed PV peak power in [Wp], or null if unknown.
+	 *
+	 * @return the installed PV peak power, or null if unknown
+	 */
+	Integer getInstalledPvPeakPower();
+
+	/**
 	 * Gets whether charging the ESS from grid is allowed. See
 	 * {@link ChannelId#IS_ESS_CHARGE_FROM_GRID_ALLOWED}.
 	 *
@@ -196,12 +224,14 @@ public interface Meta extends ModbusSlave {
 	}
 
 	/**
-	 * Gets the maximum current allowed at the Grid Connection Point (GCP), i.e. the
-	 * rating of the fuses.
+	 * Gets whether discharging the ESS to grid is allowed. See
+	 * {@link ChannelId#IS_ESS_DISCHARGE_TO_GRID_ALLOWED}.
 	 *
-	 * @return the limit in A
+	 * @return the Channel {@link Value}
 	 */
-	public int getGridConnectionPointFuseLimit();
+	public default boolean getIsEssDischargeToGridAllowed() {
+		return this.getIsEssDischargeToGridAllowedChannel().value().orElse(false);
+	}
 
 	/**
 	 * Returns the ISO 3166-1 alpha-2 country code of the system location.
@@ -263,36 +293,11 @@ public interface Meta extends ModbusSlave {
 	public ZoneId getTimezone();
 
 	/**
-	 * Returns the continuous hard limit for Grid-Sell Power in [W].
-	 * 
-	 * <p>
-	 * This value is derived from GridConnectionPointFuseLimit.
-	 * 
-	 * @return the value
+	 * Returns the {@link GridLimit.Immutable}.
+	 *
+	 * @return the {@link GridLimit.Immutable}.
 	 */
-	public int getGridSellHardLimit();
-
-	/**
-	 * Returns the continuous hard limit for Grid-Buy Power in [W].
-	 * 
-	 * <p>
-	 * This value is derived from GridConnectionPointFuseLimit and
-	 * {@link ChannelId#MAXIMUM_GRID_FEED_IN_LIMIT}.
-	 * 
-	 * @return the value
-	 */
-	public int getGridBuyHardLimit();
-
-	/**
-	 * Returns the {@link GridBuySoftLimit} {@link JSCalendar.Tasks}.
-	 * 
-	 * <p>
-	 * A Schedule for Grid-Buy Soft-Limits. Controllers will try to achieve this
-	 * Soft-Limit, e.g. via Peak-Shaving with an ESS.
-	 * 
-	 * @return JSCalendar Tasks
-	 */
-	public JSCalendar.Tasks<GridBuySoftLimit> getGridBuySoftLimit();
+	GridLimit.Immutable getGridLimit();
 
 	/**
 	 * Returns whether the user has accepted, declined, or not yet decided on
@@ -301,4 +306,11 @@ public interface Meta extends ModbusSlave {
 	 * @return the third party usage acceptance status
 	 */
 	public ThirdPartyUsageAcceptance getThirdPartyUsageAcceptance();
+
+	/**
+	 * Gets the environment this system is running on.
+	 *
+	 * @return the {@link Environment}
+	 */
+	Environment getEnvironment();
 }

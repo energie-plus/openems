@@ -1,17 +1,26 @@
 import { TranslateService } from "@ngx-translate/core";
 import { ChartDataset } from "chart.js";
-import { NavigationTree } from "src/app/shared/components/navigation/shared";
+import { EvseChargepoint } from "src/app/edge/live/Controller/Evse/shared/evse-chargepoint";
+import { NavigationConstants, NavigationTree } from "src/app/shared/components/navigation/shared";
 import { Converter } from "src/app/shared/components/shared/converter";
 import { Name } from "src/app/shared/components/shared/name";
 import { Edge, EdgeConfig } from "src/app/shared/shared";
 import { Role } from "src/app/shared/type/role";
 import { TimeOfUseTariffUtils } from "src/app/shared/utils/utils";
 import { environment } from "src/environments";
-import { EvseChargepoint } from "./evse-chargepoint";
+import { Mode } from "../pages/chargemode/chargemode";
 
 export namespace ControllerEvseSingleShared {
+    export function hasAutomaticPhaseSwitching(edge: Edge): boolean {
+        return edge.isVersionAtLeast("2026.9.1") && edge.roleIsAtLeast(Role.OWNER);
+    }
 
-    export function getNavigationTree(edge: Edge, translate: TranslateService, componentId: EdgeConfig.Component["id"], config: EdgeConfig): ConstructorParameters<typeof NavigationTree> | null {
+    export function getNavigationTree(
+        edge: Edge,
+        translate: TranslateService,
+        componentId: EdgeConfig.Component["id"],
+        config: EdgeConfig,
+    ): ConstructorParameters<typeof NavigationTree> | null {
         const component = config.getComponentSafely(componentId);
         const baseMode: NavigationTree["mode"] = "label";
 
@@ -19,72 +28,138 @@ export namespace ControllerEvseSingleShared {
             return null;
         }
 
+        const chargePointComponent = config.getComponentFromOtherComponentsProperty(component.id, "chargePoint.id");
+
+        const phaseSwitchingNode = new NavigationTree(
+            component.id + "-phase-switching",
+            { baseString: "phase-switching" },
+            { name: "oe-phase-switching-3", color: "medium" },
+            translate.instant("EDGE.INDEX.WIDGETS.EVCS.PHASE_SWITCHING"),
+            "label",
+            [],
+            null,
+            {
+                showOrder: "HIDE",
+                callback: async function (injector) {
+                    if (chargePointComponent == null) {
+                        return;
+                    }
+
+                    const evseChargePoint = EvseChargepoint.getEvseChargepoint(chargePointComponent);
+                    if (evseChargePoint == null) {
+                        return;
+                    }
+
+                    this.showOrder = (await evseChargePoint.showPhaseSwitching(injector)) ? "HIGH" : "HIDE";
+                },
+            },
+        );
+
         return new NavigationTree(
-            componentId, { baseString: "evse/" + componentId }, { name: "oe-evcs", color: "success" }, Name.METER_ALIAS_OR_ID(component), baseMode, [
-                ...(edge.roleIsAtLeast(Role.ADMIN)
-                    ? [new NavigationTree("forecast", { baseString: "forecast" }, { name: "stats-chart-outline", color: "success" }, translate.instant("INSTALLATION.CONFIGURATION_EXECUTE.PROGNOSIS"), baseMode, [], null)]
-                    : []),
-
-                new NavigationTree("history", { baseString: "history" }, { name: "stats-chart-outline", color: "warning" }, translate.instant("GENERAL.HISTORY"), baseMode, [], null),
-                new NavigationTree("energy-limit", { baseString: "energy-limit" }, { name: "settings-outline", color: "medium" }, translate.instant("GENERAL.ENERGY_LIMIT"), baseMode, [], null),
-                new NavigationTree("phase-switching", { baseString: "phase-switching" }, { name: "menu-outline", color: "warning" }, translate.instant("EDGE.INDEX.WIDGETS.EVCS.PHASE_SWITCHING"), "label", [], null, getPhaseSwitchingShowOrder(componentId, edge, config)),
-                new NavigationTree("schedule", { baseString: "schedule" }, { name: "calendar-outline", color: "warning" }, translate.instant("EDGE.INDEX.WIDGETS.EVSE.SCHEDULE.SCHEDULE"), baseMode, [
-                    new NavigationTree("edit-task", { baseString: "edit-task" }, { name: "create-outline" }, translate.instant("JS_SCHEDULE.EDIT_TASK"), "label", [], null, "HIDE"),
-                    new NavigationTree("add-task", { baseString: "add-task" }, { name: "add-outline" }, translate.instant("JS_SCHEDULE.ADD_TASK"), "label", [], null, "HIDE"),
-                ], null),
-                new NavigationTree("charge-mode", { baseString: "charge-mode" }, { name: "checkmark-done-outline", color: "medium" }, translate.instant("EDGE.INDEX.WIDGETS.EVSE.CHARGE_MODE"), baseMode, [], null),
+            componentId,
+            { baseString: "evse/" + componentId },
+            { name: "oe-evcs", color: "success" },
+            Name.METER_ALIAS_OR_ID(component),
+            baseMode,
+            [
+                new NavigationTree(
+                    component.id + "-forecast",
+                    { baseString: "forecast" },
+                    { name: "stats-chart-outline", color: "success" },
+                    translate.instant("GENERAL.FORECAST"),
+                    baseMode,
+                    [],
+                    null,
+                ),
+                NavigationConstants.CommonNodes.HISTORY(translate, component.id),
+                new NavigationTree(
+                    component.id + "-energy-limit",
+                    { baseString: "energy-limit" },
+                    { name: "settings-outline", color: "medium" },
+                    translate.instant("GENERAL.ENERGY_LIMIT"),
+                    baseMode,
+                    [],
+                    null,
+                ),
+                phaseSwitchingNode,
+                new NavigationTree(
+                    component.id + "-schedule",
+                    { baseString: "schedule" },
+                    { name: "calendar-outline", color: "warning" },
+                    translate.instant("EDGE.INDEX.WIDGETS.EVSE.SCHEDULE.SCHEDULE"),
+                    baseMode,
+                    [
+                        new NavigationTree(
+                            component.id + "-edit-task",
+                            { baseString: "edit-task" },
+                            { name: "create-outline" },
+                            translate.instant("JS_SCHEDULE.EDIT_EVENT"),
+                            "label",
+                            [],
+                            null,
+                            { showOrder: "HIDE" },
+                        ),
+                        new NavigationTree(
+                            component.id + "-add-task",
+                            { baseString: "add-task" },
+                            { name: "add-outline" },
+                            translate.instant("JS_SCHEDULE.ADD_EVENT"),
+                            "label",
+                            [],
+                            null,
+                            { showOrder: "HIDE" },
+                        ),
+                    ],
+                    null,
+                ),
+                new NavigationTree(
+                    component.id + "-charge-mode",
+                    { baseString: "charge-mode" },
+                    { name: "checkmark-done-outline", color: "medium" },
+                    translate.instant("EDGE.INDEX.WIDGETS.EVSE.CHARGE_MODE"),
+                    baseMode,
+                    [],
+                    null,
+                ),
                 ...(edge.roleIsAtLeast(Role.OWNER)
-                    ? [new NavigationTree("car", { baseString: "car/update/App.Evse.ElectricVehicle.Generic" }, { name: "car-sport-outline", color: "success" }, translate.instant("EVSE_SINGLE.HOME.VEHICLES"), baseMode, [], null)]
+                    ? [
+                          new NavigationTree(
+                              component.id + "-car",
+                              {
+                                  baseString: "car/update",
+                                  queryParams: { appId: "App.Evse.ElectricVehicle.Generic" },
+                              },
+                              { name: "car-sport-outline", color: "success" },
+                              translate.instant("EVSE_SINGLE.HOME.VEHICLES"),
+                              baseMode,
+                              [],
+                              null,
+                          ),
+                      ]
                     : []),
-            ], null).toConstructorParams();
-    }
-
-    /**
-     * Gets the phase switching showOrder.
-     *
-     * @param componentId the component id
-     * @param edge the current edge
-     * @param config the edge config
-     * @returns "HIDE" if phase-switching is disabled, else "LOW"
-     */
-    export function getPhaseSwitchingShowOrder(componentId: string, edge: Edge, config: EdgeConfig): NavigationTree["showOrder"] {
-
-        if (edge == null || config == null) {
-            return "HIDE";
-        }
-
-        const component = config.getComponentFromOtherComponentsProperty(componentId, "chargePoint.id") ?? null;
-
-        if (component == null) {
-            return "HIDE";
-        }
-
-        const chargePointComponent = EvseChargepoint.getEvseChargepoint(component);
-        if (!chargePointComponent?.hasPhaseSwitchingAbility()) {
-            return "HIDE";
-        }
-
-        return "LOW";
+            ],
+            null,
+        ).toConstructorParams();
     }
 
     /**
      * Converts a string mode to a presentable label
      *
-     * @param raw the raw value
-     * @returns the value for chosen mode
+     * @param raw The raw value
+     * @returns The value for chosen mode
      */
     export const CONVERT_TO_MODE_LABEL = (translate: TranslateService) => {
         return (raw: string | null): string => {
-            return Converter.IF_STRING(raw, value => {
+            return Converter.IF_STRING(raw, (value) => {
                 switch (value) {
                     case Mode.ZERO:
-                        return translate.instant("EVSE_SINGLE.HOME.MODE.ZERO");
-                    case Mode.MINIMUM:
-                        return translate.instant("EVSE_SINGLE.HOME.MODE.MINIMUM");
+                        return translate.instant("EDGE.INDEX.WIDGETS.EVCS.ZERO");
                     case Mode.SURPLUS:
-                        return translate.instant("EVSE_SINGLE.HOME.MODE.SURPLUS");
+                        return translate.instant("EDGE.INDEX.WIDGETS.EVCS.SURPLUS");
+                    case Mode.MINIMUM:
+                        return translate.instant("EDGE.INDEX.WIDGETS.EVCS.MINIMUM");
                     case Mode.FORCE:
-                        return translate.instant("EVSE_SINGLE.HOME.MODE.FORCE");
+                        return translate.instant("EDGE.INDEX.WIDGETS.EVCS.FORCE_CHARGE");
                     default:
                         return Converter.HIDE_VALUE(value);
                 }
@@ -95,15 +170,15 @@ export namespace ControllerEvseSingleShared {
     /**
      * Converts a string mode to a presentable label
      *
-     * @param raw the raw value
-     * @returns the value for chosen mode
+     * @param raw The raw value
+     * @returns The value for chosen mode
      */
     export const CONVERT_TO_PHASE_SWITCH_LABEL = (translate: TranslateService) => {
         return (raw: string | null): string => {
-            return Converter.IF_STRING(raw, value => {
+            return Converter.IF_STRING(raw, (value) => {
                 switch (value) {
                     case "DISABLE":
-                        return translate.instant("EVSE_SINGLE.HOME.MODE.ZERO");
+                        return translate.instant("GENERAL.OFF");
                     case "FORCE_SINGLE_PHASE":
                         return translate.instant("EVSE_SINGLE.HOME.STATE_MACHINE.PHASE_SWITCH_TO_SINGLE_PHASE");
                     case "FORCE_THREE_PHASE":
@@ -118,21 +193,21 @@ export namespace ControllerEvseSingleShared {
     /**
      * Converts a string mode to a presentable label
      *
-     * @param raw the raw value
-     * @returns the value for chosen mode
+     * @param raw The raw value
+     * @returns The value for chosen mode
      */
     export const CONVERT_TO_ACTUAL_MODE_LABEL = (translate: TranslateService) => {
         return (raw: number | null): string => {
-            return Converter.IF_NUMBER(raw, value => {
+            return Converter.IF_NUMBER(raw, (value) => {
                 switch (value) {
                     case 0:
-                        return translate.instant("EVSE_SINGLE.HOME.MODE.ZERO");
+                        return translate.instant("EDGE.INDEX.WIDGETS.EVCS.ZERO");
                     case 1:
-                        return translate.instant("EVSE_SINGLE.HOME.MODE.MINIMUM");
+                        return translate.instant("EDGE.INDEX.WIDGETS.EVCS.MINIMUM");
                     case 2:
-                        return translate.instant("EVSE_SINGLE.HOME.MODE.SURPLUS");
+                        return translate.instant("EDGE.INDEX.WIDGETS.EVCS.SURPLUS");
                     case 3:
-                        return translate.instant("EVSE_SINGLE.HOME.MODE.FORCE");
+                        return translate.instant("EDGE.INDEX.WIDGETS.EVCS.FORCE_CHARGE");
                     default:
                         return Converter.HIDE_VALUE(value);
                 }
@@ -143,12 +218,12 @@ export namespace ControllerEvseSingleShared {
     /**
      * Converts a string mode to a presentable label
      *
-     * @param raw the raw value
-     * @returns the value for chosen mode
+     * @param raw The raw value
+     * @returns The value for chosen mode
      */
     export const CONVERT_TO_ENERGY_LIMIT_LABEL = () => {
         return (raw: number | null): string => {
-            return Converter.IF_NUMBER(raw, value => {
+            return Converter.IF_NUMBER(raw, (value) => {
                 if (value <= 0) {
                     return Converter.HIDE_VALUE(value);
                 }
@@ -160,16 +235,24 @@ export namespace ControllerEvseSingleShared {
     /**
      * Converts a string mode to a presentable label
      *
-     * @param raw the raw value
-     * @returns the value for chosen mode
+     * @param raw The raw value
+     * @returns The value for chosen mode
      */
     export const CONVERT_TO_STATE_MACHINE_LABEL = (translate: TranslateService) => {
         return (value: any): string => {
             switch (value) {
                 case StateMachine.EV_NOT_CONNECTED:
                     return translate.instant("EVSE_SINGLE.HOME.STATE_MACHINE.EV_NOT_CONNECTED");
+                case StateMachine.NOT_READY:
+                    return translate.instant("EVSE_SINGLE.HOME.STATE_MACHINE.NOT_READY");
                 case StateMachine.EV_CONNECTED:
                     return translate.instant("EVSE_SINGLE.HOME.STATE_MACHINE.EV_CONNECTED");
+                case StateMachine.CHARGE_RESUMING:
+                    return translate.instant("EVSE_SINGLE.HOME.STATE_MACHINE.CHARGE_RESUMING");
+                case StateMachine.CHARGE_PAUSED:
+                    return translate.instant("EVSE_SINGLE.HOME.STATE_MACHINE.CHARGE_PAUSED");
+                case StateMachine.CHARGE_DISABLED:
+                    return translate.instant("EVSE_SINGLE.HOME.STATE_MACHINE.CHARGE_DISABLED");
                 case StateMachine.CHARGING:
                     return translate.instant("EVSE_SINGLE.HOME.STATE_MACHINE.CHARGING");
                 case StateMachine.FINISHED_EV_STOP:
@@ -189,7 +272,11 @@ export namespace ControllerEvseSingleShared {
     export enum StateMachine {
         UNDEFINED = -1,
         EV_NOT_CONNECTED = 10,
+        NOT_READY = 11,
         EV_CONNECTED = 20,
+        CHARGE_PAUSED = 40,
+        CHARGE_DISABLED = 41,
+        CHARGE_RESUMING = 42,
         CHARGING = 50,
         FINISHED_EV_STOP = 60,
         FINISHED_ENERGY_SESSION_LIMIT = 61,
@@ -205,15 +292,17 @@ export namespace ControllerEvseSingleShared {
                 return environment.images.EVSE.KEBA_P40;
             case "Evse.ChargePoint.HardyBarth":
                 return environment.images.EVSE.HARDY_BARTH;
+            case "Evse.ChargePoint.HardyBarth.cPH1":
+                return environment.images.EVSE.HARDY_BARTH_CPH1;
             default:
                 return null;
         }
     }
 
     export type ScheduleChartData = {
-        datasets: ChartDataset[],
-        colors: any[],
-        labels: Date[]
+        datasets: ChartDataset[];
+        colors: any[];
+        labels: Date[];
     };
 
     export enum Mode {
@@ -233,9 +322,13 @@ export namespace ControllerEvseSingleShared {
      * @param translate The Translate service
      * @returns The ScheduleChartData.
      */
-    export function getScheduleChartData(size: number, prices: number[], modes: number[], timestamps: string[],
-        translate: TranslateService): ControllerEvseSingleShared.ScheduleChartData {
-
+    export function getScheduleChartData(
+        size: number,
+        prices: number[],
+        modes: number[],
+        timestamps: string[],
+        translate: TranslateService,
+    ): ControllerEvseSingleShared.ScheduleChartData {
         const datasets: ChartDataset[] = [];
         const colors: any[] = [];
         const labels: Date[] = [];
@@ -274,7 +367,7 @@ export namespace ControllerEvseSingleShared {
         // Set datasets
         datasets.push({
             type: "bar",
-            label: "No Charge",
+            label: translate.instant("EDGE.INDEX.WIDGETS.EVCS.ZERO"),
             data: barZero,
             order: 1,
         });
@@ -285,7 +378,7 @@ export namespace ControllerEvseSingleShared {
 
         datasets.push({
             type: "bar",
-            label: "Minimum",
+            label: translate.instant("EDGE.INDEX.WIDGETS.EVCS.MINIMUM"),
             data: barMinimum,
             order: 1,
         });
@@ -296,7 +389,7 @@ export namespace ControllerEvseSingleShared {
 
         datasets.push({
             type: "bar",
-            label: "Surplus PV",
+            label: translate.instant("EDGE.INDEX.WIDGETS.EVCS.SURPLUS"),
             data: barSurplus,
             order: 1,
         });
@@ -307,7 +400,7 @@ export namespace ControllerEvseSingleShared {
 
         datasets.push({
             type: "bar",
-            label: "Force Charge",
+            label: translate.instant("EDGE.INDEX.WIDGETS.EVCS.FORCE_CHARGE"),
             data: barForce,
             order: 1,
         });
@@ -325,3 +418,7 @@ export namespace ControllerEvseSingleShared {
         return scheduleChartData;
     }
 }
+
+export type EvcsChargeModeViewModel = {
+    mode: Mode | null;
+};

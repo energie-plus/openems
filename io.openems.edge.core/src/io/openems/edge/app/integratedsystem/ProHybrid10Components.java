@@ -2,21 +2,25 @@ package io.openems.edge.app.integratedsystem;
 
 import io.openems.common.types.EdgeConfig.Component;
 import io.openems.common.utils.JsonUtils;
+import io.openems.edge.app.common.props.CommonProps;
 
 public class ProHybrid10Components {
 
 	/**
-	 * Crrates a default ess component for a FENECON Pro Hybrid.
+	 * Creates a default ess component for a FENECON Pro Hybrid.
 	 * 
-	 * @param essId the id of the ess
+	 * @param essId    the id of the ess
+	 * @param capacity the capacity of the ess
 	 * @return the {@link Component}
 	 */
-	public static Component ess(final String essId) {
+	public static Component ess(//
+			final String essId, //
+			final int capacity //
+	) {
 		return new Component(essId, essId, "Kaco.BlueplanetHybrid10.Ess", JsonUtils.buildJsonObject() //
 				.addProperty("enabled", true) //
-				.addProperty("capacity", 10200) //
+				.addProperty("capacity", capacity) //
 				.addProperty("core.id", "kacoCore0") //
-				.addProperty("readOnly", true) //
 				.build());
 	}
 
@@ -26,12 +30,13 @@ public class ProHybrid10Components {
 	 * @param meterId the id of the grid meter
 	 * @return the {@link Component}
 	 */
-	public static Component gridMeter(final String meterId) {
+	public static Component gridMeter(//
+			final String meterId //
+	) {
 		return new Component(meterId, meterId, "Kaco.BlueplanetHybrid10.GridMeter", //
 				JsonUtils.buildJsonObject() //
 						.addProperty("enabled", true) //
 						.addProperty("core.id", "kacoCore0") //
-						.addProperty("external", false) //
 						.build());
 	}
 
@@ -65,7 +70,7 @@ public class ProHybrid10Components {
 						.addProperty("enabled", true) //
 						.addPropertyIfNotNull("ip", ip) //
 						.addPropertyIfNotNull("serialnumber", serialNumber) //
-						.onlyIf(userkey != null && !userkey.equals("xxx"), b -> {
+						.onlyIf(userkey != null && !userkey.equals(CommonProps.MASKED_PASSWORD), b -> {
 							b.addProperty("userkey", userkey);
 						}) //
 						.build());

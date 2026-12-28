@@ -1,10 +1,10 @@
 package io.openems.edge.core.appmanager;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import com.google.common.collect.ImmutableList;
 
@@ -12,12 +12,12 @@ import io.openems.common.session.Language;
 import io.openems.edge.app.TestC;
 import io.openems.edge.core.appmanager.formly.JsonFormlyUtil;
 
-public class AppDefTest {
+class AppDefTest {
 
 	private TestC testCApp;
 
-	@Before
-	public void beforeEach() throws Exception {
+	@BeforeEach
+	void beforeEach() throws Exception {
 		new AppManagerTestBundle(null, null, t -> {
 			return ImmutableList.of(//
 					this.testCApp = Apps.testC(t) //
@@ -26,7 +26,7 @@ public class AppDefTest {
 	}
 
 	@Test
-	public void testRequiredTrue() {
+	void testRequiredTrue() {
 		final var def = AppDef.of() //
 				.setField(JsonFormlyUtil::buildInputFromNameable) //
 				.setRequired(true);
@@ -39,7 +39,7 @@ public class AppDefTest {
 	}
 
 	@Test
-	public void testRequiredFalse() {
+	void testRequiredFalse() {
 		final var def = AppDef.of() //
 				.setField(JsonFormlyUtil::buildInputFromNameable) //
 				.setRequired(false);
@@ -52,7 +52,7 @@ public class AppDefTest {
 	}
 
 	@Test
-	public void testRequiredNotSet() {
+	void testRequiredNotSet() {
 		final var def = AppDef.of() //
 				.setField(JsonFormlyUtil::buildInputFromNameable);
 

@@ -4,8 +4,8 @@ import static io.openems.edge.common.test.DummyUser.DUMMY_ADMIN;
 
 import java.util.List;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import com.google.common.collect.ImmutableList;
 
@@ -17,12 +17,12 @@ import io.openems.common.utils.JsonUtils;
 import io.openems.edge.core.appmanager.AppManagerTestBundle.PseudoComponentManagerFactory;
 import io.openems.edge.core.appmanager.jsonrpc.UpdateAppConfig;
 
-public class UpdateComponentDirectlyTest {
+class UpdateComponentDirectlyTest {
 	private AppManagerTestBundle appManagerTestBundle;
 
-	@Before
-	public void setUp() throws Exception {
-		this.appManagerTestBundle = new AppManagerTestBundle(null, null, t -> {
+	@BeforeEach
+	void setUp() throws Exception {
+		this.appManagerTestBundle = new AppManagerTestBundle(null, null, _ -> {
 			return ImmutableList.of(//
 
 			);
@@ -30,10 +30,10 @@ public class UpdateComponentDirectlyTest {
 	}
 
 	@Test
-	public void testAdminOnlyAsInstaller() throws OpenemsNamedException {
+	void testAdminOnlyAsInstaller() throws OpenemsNamedException {
 		final var testTest = List.of(new UpdateComponentConfigRequest.Property("id", "evcs1"),
 				new UpdateComponentConfigRequest.Property("debugMode", false));
-		this.appManagerTestBundle.componentManger.handleCreateComponentConfigRequest(DUMMY_ADMIN,
+		this.appManagerTestBundle.componentManger.handleCreateComponentConfigRequestGuarded(DUMMY_ADMIN,
 				new CreateComponentConfig.Request("Evcs.Keba.KeContact", testTest));
 		this.appManagerTestBundle.sut.handleUpdateAppConfigRequest(DUMMY_ADMIN,
 				new UpdateAppConfig.Request("evcs1", JsonUtils.buildJsonObject().addProperty("debugMode", true)//

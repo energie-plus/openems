@@ -5,6 +5,7 @@ import static io.openems.edge.core.appmanager.formly.enums.Wrappers.PANEL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.UUID;
@@ -48,6 +49,7 @@ import io.openems.edge.core.appmanager.AppManagerUtil;
 import io.openems.edge.core.appmanager.AppManagerUtilSupplier;
 import io.openems.edge.core.appmanager.ComponentUtil;
 import io.openems.edge.core.appmanager.ConfigurationTarget;
+import io.openems.edge.core.appmanager.EMobilityApp;
 import io.openems.edge.core.appmanager.HostSupplier;
 import io.openems.edge.core.appmanager.InterfaceConfiguration;
 import io.openems.edge.core.appmanager.MetaSupplier;
@@ -101,9 +103,8 @@ import io.openems.edge.core.appmanager.jsonrpc.SwitchEvcsEvse;
  * </pre>
  */
 @Component(name = "App.Evcs.HardyBarth")
-public class HardyBarthEvcs
-		extends AbstractOpenemsAppWithProps<HardyBarthEvcs, PropertyParent, Parameter.BundleParameter>
-		implements OpenemsApp, HostSupplier, MetaSupplier, AppManagerUtilSupplier {
+public class HardyBarthEvcs extends AbstractOpenemsAppWithProps<HardyBarthEvcs, PropertyParent, BundleParameter>
+		implements OpenemsApp, HostSupplier, MetaSupplier, AppManagerUtilSupplier, EMobilityApp {
 
 	public interface PropertyParent extends Nameable, Type<PropertyParent, HardyBarthEvcs, Parameter.BundleParameter> {
 
@@ -126,20 +127,20 @@ public class HardyBarthEvcs
 
 		WRAPPER_FIRST_CHARGE_POINT(AppDef.of(HardyBarthEvcs.class) //
 				.setTranslatedLabel("App.Evcs.chargingStation.label", 1)
-				.setField(JsonFormlyUtil::buildFieldGroupFromNameable, (app, property, l, parameter, field) -> {
+				.setField(JsonFormlyUtil::buildFieldGroupFromNameable, (app, _, l, parameter, field) -> {
 					field.addWrapper(PANEL)//
 							.setFieldGroup(SubPropertyFirstChargepoint.fields(app, l, parameter))//
 							.setLabelExpression(Exp.ifElse(
 									Exp.currentModelValue(Property.NUMBER_OF_CHARGING_STATIONS)
 											.equal(Exp.staticValue(1)),
 									StringExpression.of(""), //
-									StringExpression.of(TranslationUtil.getTranslation(parameter.bundle,
+									StringExpression.of(TranslationUtil.getTranslation(parameter.bundle(),
 											"App.Evcs.chargingStation.label", 1))))
 							.hideKey();//
 				})), //
 		WRAPPER_SECOND_CHARGE_POINT(AppDef.of(HardyBarthEvcs.class) //
 				.setTranslatedLabel("App.Evcs.chargingStation.label", 2)
-				.setField(JsonFormlyUtil::buildFieldGroupFromNameable, (app, property, l, parameter, field) -> {
+				.setField(JsonFormlyUtil::buildFieldGroupFromNameable, (app, _, l, parameter, field) -> {
 					field.addWrapper(PANEL)//
 							.setFieldGroup(SubPropertySecondChargepoint.fields(app, l, parameter))//
 							.onlyShowIf(Exp.currentModelValue(NUMBER_OF_CHARGING_STATIONS)//
@@ -151,7 +152,7 @@ public class HardyBarthEvcs
 		MAX_HARDWARE_POWER(AppDef.copyOfGeneric(EvcsProps.clusterMaxHardwarePower(MAX_HARDWARE_POWER_ACCEPT_PROPERTY),
 				def -> def //
 						.setDefaultValue(0) //
-						.wrapField((app, property, l, parameter, field) -> {
+						.wrapField((app, _, _, _, field) -> {
 							final var existingEvcs = EvcsProps.getEvcsComponents(app.componentUtil);
 							final var archTypeCheck = Exp.currentModelValue(ARCHITECTURE_TYPE)//
 									.equal(Exp.staticValue(EMobilityArchitectureType.EVCS));
@@ -172,10 +173,12 @@ public class HardyBarthEvcs
 
 		), //
 		PHASE_ROTATION(AppDef.copyOfGeneric(EvcsProps.phaseRotation())), //
-		READ_ONLY(EvcsProps.readOnly().wrapField((app, property, l, parameter, field) -> {
+		READ_ONLY(EvcsProps.readOnly().wrapField((_, _, _, _, field) -> {
 			field.onlyShowIf(Exp.currentModelValue(ARCHITECTURE_TYPE)//
 					.equal(Exp.staticValue(EMobilityArchitectureType.EVCS)));
-		}));
+		})), //
+		NAVIGATION_MIGRATION_ACKNOWLEDGEMENT(EvseProps.acknowledgeNavigationMigration(EVCS_ID, ARCHITECTURE_TYPE)),//
+		;
 
 		private final AppDef<? super HardyBarthEvcs, ? super PropertyParent, ? super BundleParameter> def;
 
@@ -204,10 +207,10 @@ public class HardyBarthEvcs
 		ALIAS(AppDef.copyOfGeneric(CommonProps.alias()) //
 				.setAutoGenerateField(false) //
 				.setRequired(true) //
-				.setDefaultValue((app, property, l, parameter) -> //
+				.setDefaultValue((_, _, _, parameter) -> //
 				new JsonPrimitive(TranslationUtil.getTranslation(parameter.bundle(), "App.Evcs.HardyBarth.alias.value", //
 						TranslationUtil.getTranslation(parameter.bundle(), "right")))) //
-				.wrapField((app, property, l, parameter, field) -> field
+				.wrapField((app, _, l, parameter, field) -> field
 						.setDefaultValueCases(new DefaultValueOptions(Property.NUMBER_OF_CHARGING_STATIONS, //
 								new Case(1, app.getName(l)), //
 								new Case(2, TranslationUtil.getTranslation(parameter.bundle(), //
@@ -217,7 +220,7 @@ public class HardyBarthEvcs
 				.setDefaultValue("192.168.25.30")//
 				.setAutoGenerateField(false)//
 				.setRequired(true)), //
-		CONFIGURE_VEHICLE(EvseProps.configureVehicle().wrapField((app, property, l, parameter, field) -> {
+		CONFIGURE_VEHICLE(EvseProps.configureVehicle().wrapField((_, _, _, _, field) -> {
 			field.onlyShowIf(Exp.currentModelValue(Property.ARCHITECTURE_TYPE)//
 					.equal(Exp.staticValue(EMobilityArchitectureType.EVSE)));
 		})), //
@@ -226,7 +229,7 @@ public class HardyBarthEvcs
 				.setAutoGenerateField(false) //
 				.setTranslatedLabel("App.Evse.pickVehicleId.label")//
 				.setTranslatedDescription("App.Evse.pickVehicleId.description") //
-				.wrapField((app, property, l, parameter, field) -> {
+				.wrapField((_, _, _, _, field) -> {
 					field.onlyShowIf(Exp.currentModelValue(Property.ARCHITECTURE_TYPE)//
 							.equal(Exp.staticValue(EMobilityArchitectureType.EVSE)));
 				})), //
@@ -278,7 +281,7 @@ public class HardyBarthEvcs
 	public enum SubPropertySecondChargepoint implements PropertyParent {
 		ALIAS_CP_2(AppDef.copyOfGeneric(CommonProps.alias()) //
 				.setAutoGenerateField(false) //
-				.setDefaultValue((app, property, l, parameter) -> //
+				.setDefaultValue((_, _, _, parameter) -> //
 				new JsonPrimitive(TranslationUtil.getTranslation(parameter.bundle(), "App.Evcs.HardyBarth.alias.value", //
 						TranslationUtil.getTranslation(parameter.bundle(), "left"))))//
 				.setRequired(true)), //
@@ -291,7 +294,7 @@ public class HardyBarthEvcs
 				.setAutoGenerateField(false) //
 				.setTranslatedLabel("App.Evse.pickVehicleId.label")//
 				.setTranslatedDescription("App.Evse.pickVehicleId.description") //
-				.wrapField((app, property, l, parameter, field) -> {
+				.wrapField((_, _, _, _, field) -> {
 					field.onlyShowIf(Exp.currentModelValue(Property.ARCHITECTURE_TYPE)//
 							.equal(Exp.staticValue(EMobilityArchitectureType.EVSE)));
 				})), //
@@ -604,4 +607,8 @@ public class HardyBarthEvcs
 		return flags.toArray(Flag[]::new);
 	}
 
+	@Override
+	public List<EMobilityArchitectureType> supportedArchitectureTypes() {
+		return List.of(EMobilityArchitectureType.EVCS, EMobilityArchitectureType.EVSE);
+	}
 }

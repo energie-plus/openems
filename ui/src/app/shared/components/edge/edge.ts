@@ -1,14 +1,16 @@
-// @ts-strict-ignore
-import { Signal, signal } from "@angular/core";
+import { DestroyRef, Signal, signal } from "@angular/core";
 import { TranslateService } from "@ngx-translate/core";
 import { compareVersions } from "compare-versions";
-import { BehaviorSubject, Subject } from "rxjs";
-import { filter, first } from "rxjs/operators";
-import { hasUpdateAppVersion } from "src/app/edge/settings/app/permissions";
+import { BehaviorSubject, firstValueFrom, Subject } from "rxjs";
+import { filter } from "rxjs/operators";
 import { SumState } from "src/app/index/shared/sumState";
+import { environment } from "src/environments";
+import { UnimplementedInEdgeError } from "../../errors/errors";
 import { JsonrpcRequest, JsonrpcResponseSuccess } from "../../jsonrpc/base";
+import { JsonRpcUtils } from "../../jsonrpc/jsonrpcutils";
 import { CurrentDataNotification } from "../../jsonrpc/notification/currentDataNotification";
 import { EdgeConfigNotification } from "../../jsonrpc/notification/edgeConfigNotification";
+import { ScheduleNotification, SubscribeScheduleNotification as SubscribeScheduleRequest, } from "../../jsonrpc/notification/schedule-notification";
 import { SystemLogNotification } from "../../jsonrpc/notification/systemLogNotification";
 import { ComponentJsonApiRequest } from "../../jsonrpc/request/componentJsonApiRequest";
 import { CreateComponentConfigRequest } from "../../jsonrpc/request/createComponentConfigRequest";
@@ -22,27 +24,41 @@ import { SubscribeChannelsRequest } from "../../jsonrpc/request/subscribeChannel
 import { SubscribeSystemLogRequest } from "../../jsonrpc/request/subscribeSystemLogRequest";
 import { UpdateAppConfigRequest } from "../../jsonrpc/request/updateAppConfigRequest";
 import { UpdateComponentConfigRequest } from "../../jsonrpc/request/updateComponentConfigRequest";
+import { UpdateEdgeSettingsRequest } from "../../jsonrpc/request/updateEdgeSettingsRequest";
 import { GetChannelResponse } from "../../jsonrpc/response/getChannelResponse";
 import { Channel, GetChannelsOfComponentResponse } from "../../jsonrpc/response/getChannelsOfComponentResponse";
 import { GetEdgeConfigResponse } from "../../jsonrpc/response/getEdgeConfigResponse";
 import { GetPropertiesOfFactoryResponse } from "../../jsonrpc/response/getPropertiesOfFactoryResponse";
-import { ChannelAddress, EdgePermission, SystemLog, Websocket } from "../../shared";
+import { User } from "../../jsonrpc/shared";
+import { ChannelAddress, EdgePermission, Service, SystemLog, Websocket } from "../../shared";
 import { Role } from "../../type/role";
-import { Widgets } from "../../type/widgets";
-import { ArrayUtils } from "../../utils/array/array.utils";
-import { ObjectUtils } from "../../utils/object/object-utils";
+import { subscriptionSignal } from "../../type/signal/subscription-signal";
+import { AssertionUtils } from "../../utils/assertions/assertions.utils";
 import { StringUtils } from "../../utils/string/string.utils";
+import { SharedBottomNavigationBar } from "../navigation/bottom-bar/shared";
 import { NavigationId, NavigationTree } from "../navigation/shared";
-import { Name } from "../shared/name";
+import { GetSchedule } from "./config-components/energy/getSchedule";
 import { CurrentData } from "./currentdata";
 import { EdgeConfig } from "./edgeconfig";
 
 export enum EdgeSettings {
-    ANNUAL_REVIEW_2025 = "annual_review_2025",
+    FAVORITES = "favorites",
 }
 
-export class Edge {
+interface EdgeSettingsConfig {
+    [EdgeSettings.FAVORITES]?: {
+        includes: string[];
+        excludes: string[];
+    };
+}
 
+type EdgeRpcSuccess<T> = JsonrpcResponseSuccess & {
+    result: {
+        payload: T;
+    };
+};
+
+export class Edge {
     // holds current data
     public currentData: BehaviorSubject<CurrentData> = new BehaviorSubject<CurrentData>(new CurrentData({}));
 
@@ -55,13 +71,19 @@ export class Edge {
     public isSubscribed: boolean = false;
 
     // holds config
-    private config: BehaviorSubject<EdgeConfig> = new BehaviorSubject<EdgeConfig>(null);
+    private config: BehaviorSubject<EdgeConfig | null> = new BehaviorSubject<EdgeConfig | null>(null);
     private _config = signal<EdgeConfig | null>(null);
+
+    /** Holds the latest schedule notification. */
+    private schedule = subscriptionSignal<ScheduleNotification["params"]>((websocket, subscribe) =>
+        this.sendStatefulRequest(websocket, new SubscribeScheduleRequest({ subscribe })),
+    );
+    private fallbackSchedule: Promise<GetSchedule.Response> | null = null;
 
     // holds currently subscribed channels, identified by source id
     private subscribedChannels: { [sourceId: string]: ChannelAddress[] } = {};
     private isRefreshConfigBlocked: boolean = false;
-    private subscribeChannelsTimeout: any = null;
+    private subscribeChannelsTimeout: ReturnType<typeof setTimeout> | null = null;
 
     constructor(
         public readonly id: string,
@@ -72,11 +94,11 @@ export class Edge {
         public isOnline: boolean,
         public readonly lastmessage: Date,
         public readonly sumState: SumState,
-        public readonly firstSetupProtocol: Date,
-        public settings: Partial<{ [k in EdgeSettings]: number | boolean | string }>,
-    ) { }
+        public readonly firstSetupProtocol: Date | null,
+        public settings: EdgeSettingsConfig,
+    ) {}
 
-    setIsSubscribed(isSubscribed: boolean) {
+    public setIsSubscribed(isSubscribed: boolean) {
         this.isSubscribed = isSubscribed;
     }
 
@@ -84,40 +106,64 @@ export class Edge {
      * Gets the edge number from the edge id.
      *
      * @example
-     * "xxxx1234" -> 1234
-     * "User1ID50" -> 50
+     *     "xxxx1234" -> 1234
+     *     "User1ID50" -> 50
      *
-     * @returns The edge number.
+     * @returns The trailing number from the edge id, or null if none exists.
      */
-    public getNameNumber(): number {
+    public getNameNumber(): number | null {
         return StringUtils.getTrailingNumber(this.id);
     }
 
     /**
      * Gets the Config. If not available yet, it requests it via Websocket.
      *
-     * @param websocket the Websocket connection
-     * @deprecated use {@link getConfigSignal}
+     * @deprecated Use {@link getConfigSignal}
+     * @param websocket The Websocket connection
      */
-    public getConfig(websocket: Websocket): BehaviorSubject<EdgeConfig> {
+    public getConfig(websocket: Websocket): BehaviorSubject<EdgeConfig | null> {
         if (this.config.value == null || !this.config.value.isValid()) {
             this.refreshConfig(websocket);
         }
         return this.config;
     }
 
-    /**
-     * Gets the Config.
-     *
-     * @param websocket the Websocket connection
-     */
-    public getConfigSignal(): Signal<EdgeConfig> {
-        return this._config.asReadonly();
+    /** Gets the schedule subscription state, which holds the latest schedule once subscribed. */
+    public getSchedule() {
+        return this.schedule.asReadonly();
     }
 
     /**
-     * Gets the current config. If not available null.
+     * Loads and caches the schedule via JSON-RPC request for edges without push notifications or when subscription
+     * fails.
+     *
+     * @param websocket The Websocket
+     * @param fromDate The start date for the schedule query
+     * @returns The cached or freshly fetched schedule response
      */
+    public loadFallbackSchedule(websocket: Websocket, fromDate: Date): Promise<GetSchedule.Response> {
+        if (this.fallbackSchedule === null) {
+            const request = GetSchedule.getSchedule(this, websocket, fromDate);
+            this.fallbackSchedule = request;
+            request.catch(() => {
+                if (this.fallbackSchedule === request) {
+                    this.fallbackSchedule = null;
+                }
+            });
+        }
+        return this.fallbackSchedule;
+    }
+
+    /**
+     * Gets the Config.
+     *
+     * @param websocket The Websocket connection
+     */
+    public getConfigSignal(): Signal<EdgeConfig | null> {
+        return this._config.asReadonly();
+    }
+
+    /** Gets the current config. If not available null. */
     public getCurrentConfig(): EdgeConfig | null {
         return this.config.value;
     }
@@ -125,40 +171,34 @@ export class Edge {
     /**
      * Gets the first valid Config. If not available yet, it requests it via Websocket.
      *
-     * @param websocket the Websocket connection
+     * @param websocket The Websocket connection
      */
     public getFirstValidConfig(websocket: Websocket): Promise<EdgeConfig> {
-        return this.getConfig(websocket)
-            .pipe(filter(config => config != null && config.isValid()),
-                first())
-            .toPromise();
+        return firstValueFrom(
+            this.getConfig(websocket).pipe(
+                filter((config): config is EdgeConfig => config != null && config.isValid()),
+            ),
+        );
     }
 
     /**
      * Gets a channel either from {@link EdgeConfig edgeconfig} or requests it from the edge.
      *
-     * @param websocket the websocket to send a request if the
-     *                  channel is not included in the edgeconfig
-     * @param channel   the address of the channel to get
-     * @returns a promise of the found channel
+     * @param websocket The websocket to send a request if the channel is not included in the edgeconfig
+     * @param channel The address of the channel to get
+     * @returns A promise of the found channel
      */
     public async getChannel(websocket: Websocket, channel: ChannelAddress): Promise<Channel> {
-        if (EdgePermission.hasChannelsInEdgeConfig(this)) {
-            const config = await this.getFirstValidConfig(websocket);
-            const foundChannel = config.getChannel(channel);
-            if (!foundChannel) {
-                throw new Error("Channel not found: " + channel);
-            }
-            return { id: channel.channelId, ...foundChannel };
-        }
-
-        const response = await this.sendRequest<GetChannelResponse>(websocket, new ComponentJsonApiRequest({
-            componentId: "_componentManager",
-            payload: new GetChannelRequest({
-                componentId: channel.componentId,
-                channelId: channel.channelId,
+        const response = await this.sendRequest<GetChannelResponse>(
+            websocket,
+            new ComponentJsonApiRequest({
+                componentId: "_componentManager",
+                payload: new GetChannelRequest({
+                    componentId: channel.componentId,
+                    channelId: channel.channelId,
+                }),
             }),
-        }));
+        );
 
         return response.result.channel;
     }
@@ -166,65 +206,54 @@ export class Edge {
     /**
      * Gets all channels of the component with the provided component id.
      *
-     * @param websocket   the websocket to send a request if the
-     *                    channels are not included in the edgeconfig
-     * @param componentId the id of the component
-     * @returns a promise with the reuslt channels
+     * @param websocket The websocket to send a request if the channels are not included in the edgeconfig
+     * @param componentId The id of the component
+     * @returns A promise with the reuslt channels
      */
     public async getChannels(websocket: Websocket, componentId: string): Promise<Channel[]> {
-        if (EdgePermission.hasChannelsInEdgeConfig(this)) {
-            const config = await this.getFirstValidConfig(websocket);
-            const component = config.components[componentId];
-            if (!component) {
-                throw new Error("Component not found");
-            }
-            return Object.entries(component.channels).reduce((p, c) => {
-                return [...p, { id: c[0], ...c[1] }];
-            }, []);
-        }
-
-        const response = await this.sendRequest<GetChannelsOfComponentResponse>(websocket, new ComponentJsonApiRequest({
-            componentId: "_componentManager",
-            payload: new GetChannelsOfComponentRequest({ componentId: componentId }),
-        }));
+        const response = await this.sendRequest<GetChannelsOfComponentResponse>(
+            websocket,
+            new ComponentJsonApiRequest({
+                componentId: "_componentManager",
+                payload: new GetChannelsOfComponentRequest({
+                    componentId: componentId,
+                }),
+            }),
+        );
 
         return response.result.channels;
     }
 
-    public async getFactoryProperties(websocket: Websocket, factoryId: string): Promise<[EdgeConfig.Factory, EdgeConfig.FactoryProperty[]]> {
-        if (EdgePermission.hasReducedFactories(this)) {
-            const response = await this.sendRequest<GetPropertiesOfFactoryResponse>(websocket, new ComponentJsonApiRequest({
+    public async getFactoryProperties(
+        websocket: Websocket,
+        factoryId: string,
+    ): Promise<[EdgeConfig.Factory, EdgeConfig.FactoryProperty[]]> {
+        const response = await this.sendRequest<GetPropertiesOfFactoryResponse>(
+            websocket,
+            new ComponentJsonApiRequest({
                 componentId: "_componentManager",
-                payload: new GetPropertiesOfFactoryRequest({ factoryId }),
-            }));
-            return [response.result.factory, response.result.properties];
-        }
-
-        const factory = (await this.getFirstValidConfig(websocket)).factories[factoryId];
-        return [factory, factory.properties];
+                payload: new GetPropertiesOfFactoryRequest({
+                    factoryId,
+                }),
+            }),
+        );
+        return [response.result.factory, response.result.properties];
     }
 
-    /**
-     * Called by Service, when this Edge is set as currentEdge.
-     */
+    /** Called by Service, when this Edge is set as currentEdge. */
     public markAsCurrentEdge(websocket: Websocket): void {
         this.getConfig(websocket);
     }
 
     /**
-    * Add Channels to subscription with checking websocket states first.
-    *
-    * @param websocket the Websocket
-    * @param id        a unique ID for this subscription (e.g. the component selector)
-    * @param channels  the subscribed Channel-Addresses
-    */
+     * Add Channels to subscription with checking websocket states first.
+     *
+     * @param websocket The Websocket
+     * @param id A unique ID for this subscription (e.g. the component selector)
+     * @param channels The subscribed Channel-Addresses
+     */
     public subscribeChannelsWithState(websocket: Websocket, id: string, channels: ChannelAddress[]): void {
-        const previousChannels = Object.values(this.subscribedChannels).flat().map(channel => channel.toString());
-        this.subscribedChannels[id] = channels;
-
-        const channelsToSubscribe = channels.map(channel => channel.toString());
-
-        if (previousChannels.length > 0 && ArrayUtils.containsAll({ strings: channelsToSubscribe, arr: previousChannels })) {
+        if (!this.replaceSubscription(id, channels)) {
             return;
         }
 
@@ -232,19 +261,57 @@ export class Edge {
     }
 
     /**
+     * Subscribes to {@link ScheduleNotification}s with checking websocket states first.
+     *
+     * The request is sent only once: calls while it is pending or after it succeeded send no further request. After a
+     * failed request the next call tries again. Never rejects, the outcome is available via {@link getSchedule}.
+     * Unsubscribes automatically once all owners are destroyed.
+     *
+     * @param websocket The Websocket
+     * @param owner The DestroyRef of the caller, e.g. `inject(DestroyRef)` of a component
+     */
+    public subscribeScheduleWithState(websocket: Websocket, owner: DestroyRef): Promise<void> {
+        if (!EdgePermission.hasScheduleNotification(this)) {
+            return Promise.resolve();
+        }
+
+        return this.schedule.subscribe(websocket, owner);
+    }
+
+    /**
+     * Re-subscribes to {@link ScheduleNotification}s after a websocket reconnect if already subscribed, and clears any
+     * cached fallback schedule.
+     *
+     * @param websocket The Websocket
+     */
+    public resubscribeSchedule(websocket: Websocket): Promise<void> {
+        this.fallbackSchedule = null;
+        if (!EdgePermission.hasScheduleNotification(this)) {
+            return Promise.resolve();
+        }
+
+        return this.schedule.resubscribe(websocket);
+    }
+
+    /**
+     * Unsubscribes from {@link ScheduleNotification}s and forgets the latest schedule.
+     *
+     * @param websocket The Websocket
+     */
+    public unsubscribeSchedule(websocket: Websocket): Promise<void> {
+        this.fallbackSchedule = null;
+        return this.schedule.unsubscribe(websocket);
+    }
+
+    /**
      * Add Channels to subscription
      *
-     * @param websocket the Websocket
-     * @param id        a unique ID for this subscription (e.g. the component selector)
-     * @param channels  the subscribed Channel-Addresses
+     * @param websocket The Websocket
+     * @param id A unique ID for this subscription (e.g. the component selector)
+     * @param channels The subscribed Channel-Addresses
      */
     public subscribeChannels(websocket: Websocket, id: string, channels: ChannelAddress[]): void {
-        const previousChannels = Object.values(this.subscribedChannels).flat().map(channel => channel.toString());
-        this.subscribedChannels[id] = channels;
-
-        const channelsToSubscribe = channels.map(channel => channel.toString());
-
-        if (previousChannels.length > 0 && ArrayUtils.containsAll({ strings: channelsToSubscribe, arr: previousChannels })) {
+        if (!this.replaceSubscription(id, channels)) {
             return;
         }
 
@@ -254,7 +321,7 @@ export class Edge {
     /**
      * Refreshes Channels subscriptions on websocket reconnect.
      *
-     * @param websocket the Websocket
+     * @param websocket The Websocket
      */
     public subscribeChannelsOnReconnect(websocket: Websocket): void {
         if (Object.keys(this.subscribedChannels).length > 0) {
@@ -265,20 +332,27 @@ export class Edge {
     /**
      * Removes Channels from subscription
      *
-     * @param websocket the Websocket
-     * @param id        the unique ID for this subscription
      * @deprecated Use `unsubscribeFromChannels` instead.
-     *
-     * @todo should be removed
+     * @param websocket The Websocket
+     * @param id The unique ID for this subscription
+     * @todo Should be removed
      */
     public unsubscribeChannels(websocket: Websocket, id: string): void {
         const subscribedChannelsById = this.subscribedChannels[id];
-        delete this.subscribedChannels[id];
+        if (subscribedChannelsById == null) {
+            return;
+        }
 
-        const previousChannels = Object.values(this.subscribedChannels).flat().map(channel => channel.toString());
-        const unsubscribeChannels = Object.values(subscribedChannelsById ?? {}).flat().map(channel => channel.toString());
+        this.removeChannelSubscription(id);
 
-        if (ArrayUtils.containsAll({ arr: previousChannels, strings: unsubscribeChannels })) {
+        const remainingChannels = new Set(
+            Object.values(this.subscribedChannels)
+                .flat()
+                .map((channel) => channel.toString()),
+        );
+
+        // Skip the request if other subscriptions still cover all removed channels
+        if (subscribedChannelsById.every((channel) => remainingChannels.has(channel.toString()))) {
             return;
         }
 
@@ -288,7 +362,7 @@ export class Edge {
     /**
      * Removes all Channels from subscription
      *
-     * @param websocket the Websocket
+     * @param websocket The Websocket
      */
     public unsubscribeAllChannels(websocket: Websocket) {
         this.subscribedChannels = {};
@@ -298,49 +372,35 @@ export class Edge {
     /**
      * Unsubscribes from passed channels
      *
-     * @param websocket the Websocket
-     * @param channels the channels
-     *
-     * @todo should be renamed to `unsubscribeChannels` after unsubscribeChannels is removed
+     * @param websocket The Websocket
+     * @param channels The channels
+     * @todo Should be renamed to `unsubscribeChannels` after unsubscribeChannels is removed
      */
     public unsubscribeFromChannels(subscribeId: string, websocket: Websocket, channels: ChannelAddress[]) {
-        const subscribedChannels = Object.entries(this.subscribedChannels)
-            .reduce((arr, [id, subscribedChannels]) => {
+        const subscribedChannelIds = new Set(channels.map((channel) => channel.toString()));
+        const currentSubscription = this.subscribedChannels[subscribeId];
 
-                const areChannelsEqual = ArrayUtils.equalsCheck(channels.map(channel => channel.toString()), subscribedChannels.map(channel => channel.toString()));
-                const channelsUsedByOtherSubscriptions = Object.entries(this.subscribedChannels)
-                    .filter(([otherId, _]) => otherId !== id)
-                    .some(([_, otherSubscribedChannels]) => {
-                        return channels.some(channel => otherSubscribedChannels.some(osc => osc.toString() === channel.toString()));
-                    });
-
-                if (areChannelsEqual && channelsUsedByOtherSubscriptions == false) {
-                    // removes matching channels from subscribedChannels
-                    return arr;
-                }
-
-                arr[id] = subscribedChannels;
-                return arr;
-            }, {});
-
-        const previousChannels = Object.values(this.subscribedChannels)
-            .map((channel) => channel.toString());
-        const newChannels = Object.entries(subscribedChannels)
-            .filter(([otherId, _]) => otherId !== subscribeId).map(([_, channel]) => channel.toString());
-
-        if (ArrayUtils.containsAll({ strings: newChannels, arr: previousChannels }) && previousChannels.length === newChannels.length) {
-            // no change in channels, do not send subscribe request
+        if (currentSubscription == null) {
             return;
         }
 
-        this.subscribedChannels = subscribedChannels;
+        const remainingChannels = currentSubscription.filter(
+            (channel) => !subscribedChannelIds.has(channel.toString()),
+        );
+
+        if (remainingChannels.length === 0) {
+            this.removeChannelSubscription(subscribeId);
+        } else {
+            this.subscribedChannels[subscribeId] = remainingChannels;
+        }
+
         this.sendSubscribeChannels(websocket);
     }
 
     /**
      * Subscribe to System-Log
      *
-     * @param websocket the Websocket
+     * @param websocket The Websocket
      */
     public subscribeSystemLog(websocket: Websocket): Promise<JsonrpcResponseSuccess> {
         return this.sendRequest(websocket, new SubscribeSystemLogRequest({ subscribe: true }));
@@ -349,162 +409,203 @@ export class Edge {
     /**
      * Unsubscribe from System-Log
      *
-     * @param websocket the Websocket
+     * @param websocket The Websocket
      */
     public unsubscribeSystemLog(websocket: Websocket): Promise<JsonrpcResponseSuccess> {
         return this.sendRequest(websocket, new SubscribeSystemLogRequest({ subscribe: false }));
     }
 
-    /**
-     * Handles a EdgeConfigNotification
-     */
+    /** Handles a EdgeConfigNotification */
     public handleEdgeConfigNotification(message: EdgeConfigNotification): void {
-        this.config.next(new EdgeConfig(this, message.params));
-        this._config.set(new EdgeConfig(this, message.params));
+        const config = new EdgeConfig(this, message.params);
+        this.config.next(config);
+        this._config.set(config);
     }
 
-    /**
-     * Handles a CurrentDataNotification
-     */
+    /** Handles a CurrentDataNotification */
     public handleCurrentDataNotification(message: CurrentDataNotification): void {
         this.currentData.next(new CurrentData(message.params));
     }
 
-    /**
-     * Handles a SystemLogNotification
-     */
+    /** Handles a SystemLogNotification */
     public handleSystemLogNotification(message: SystemLogNotification): void {
         this.systemLog.next(message.params.line);
     }
 
+    /** Handles a ScheduleNotification */
+    public handleScheduleNotification(message: ScheduleNotification): void {
+        this.schedule.handle(message.params);
+    }
+
     /**
      * Creates a configuration for a OpenEMS Edge Component.
      *
-     * @param ws          the Websocket
-     * @param factoryPId  the OpenEMS Edge Factory-PID
-     * @param properties  the properties to be updated.
+     * @param ws The Websocket
+     * @param factoryPId The OpenEMS Edge Factory-PID
+     * @param properties The properties to be updated.
      */
-    public createComponentConfig(ws: Websocket, factoryPid: string, properties: { name: string, value: any }[]): Promise<JsonrpcResponseSuccess> {
-        const request = new CreateComponentConfigRequest({ factoryPid: factoryPid, properties: properties });
+    public createComponentConfig(
+        ws: Websocket,
+        factoryPid: string,
+        properties: CreateComponentConfigRequest["params"]["properties"],
+    ): Promise<JsonrpcResponseSuccess> {
+        const request = new CreateComponentConfigRequest({
+            factoryPid: factoryPid,
+            properties: properties,
+        });
         return this.sendRequest(ws, request);
     }
 
     /**
      * Creates a configuration for a OpenEMS Edge Component.
      *
-     * @param ws          the Websocket
-     * @param factoryPId  the OpenEMS Edge Factory-PID
-     * @param properties  the properties to be updated.
+     * @param ws The Websocket
+     * @param factoryPId The OpenEMS Edge Factory-PID
+     * @param properties The properties to be updated.
      */
-    public createComponentConfigWithState(ws: Websocket, factoryPid: string, properties: { name: string, value: any }[]): Promise<JsonrpcResponseSuccess> {
-        const request = new CreateComponentConfigRequest({ factoryPid: factoryPid, properties: properties });
-        return this.sendStateFullRequest(ws, request);
+    public createComponentConfigWithState(
+        ws: Websocket,
+        factoryPid: string,
+        properties: CreateComponentConfigRequest["params"]["properties"],
+    ): Promise<JsonrpcResponseSuccess> {
+        const request = new CreateComponentConfigRequest({
+            factoryPid: factoryPid,
+            properties: properties,
+        });
+        return this.sendStatefulRequest(ws, request);
     }
 
     /**
      * Updates the configuration of a OpenEMS Edge Component.
      *
-     * @param ws          the Websocket
-     * @param componentId the OpenEMS Edge Component-ID
-     * @param properties  the properties to be updated.
+     * @param ws The Websocket
+     * @param componentId The OpenEMS Edge Component-ID
+     * @param properties The properties to be updated.
      */
-    public updateComponentConfig(ws: Websocket, componentId: string, properties: { name: string, value: any }[]): Promise<JsonrpcResponseSuccess> {
-        const request = new UpdateComponentConfigRequest({ componentId: componentId, properties: properties });
+    public updateComponentConfig(
+        ws: Websocket,
+        componentId: string,
+        properties: UpdateComponentConfigRequest["params"]["properties"],
+    ): Promise<JsonrpcResponseSuccess> {
+        const request = new UpdateComponentConfigRequest({
+            componentId: componentId,
+            properties: properties,
+        });
         return this.sendRequest(ws, request);
     }
 
     /**
      * Updates the configuration of a OpenEMS Edge Component.
      *
-     * @param ws          the Websocket
-     * @param componentId the OpenEMS Edge Component-ID
-     * @param properties  the properties to be updated.
+     * @param ws The Websocket
+     * @param componentId The OpenEMS Edge Component-ID
+     * @param properties The properties to be updated.
      */
-    public updateComponentConfigWithState(ws: Websocket, componentId: string, properties: { name: string, value: any }[]): Promise<JsonrpcResponseSuccess> {
-        const request = new UpdateComponentConfigRequest({ componentId: componentId, properties: properties });
-        return this.sendStateFullRequest(ws, request);
+    public updateComponentConfigWithState(
+        ws: Websocket,
+        componentId: string,
+        properties: UpdateComponentConfigRequest["params"]["properties"],
+    ): Promise<JsonrpcResponseSuccess> {
+        const request = new UpdateComponentConfigRequest({
+            componentId: componentId,
+            properties: properties,
+        });
+        return this.sendStatefulRequest(ws, request);
     }
 
     /**
      * Deletes the configuration of a OpenEMS Edge Component.
      *
-     * @param ws          the Websocket
-     * @param componentId the OpenEMS Edge Component-ID
+     * @param ws The Websocket
+     * @param componentId The OpenEMS Edge Component-ID
      */
     public deleteComponentConfig(ws: Websocket, componentId: string): Promise<JsonrpcResponseSuccess> {
-        const request = new DeleteComponentConfigRequest({ componentId: componentId });
+        const request = new DeleteComponentConfigRequest({
+            componentId: componentId,
+        });
         return this.sendRequest(ws, request);
     }
 
     /**
      * Deletes the configuration of a OpenEMS Edge Component.
      *
-     * @param ws          the Websocket
-     * @param componentId the OpenEMS Edge Component-ID
+     * @param ws The Websocket
+     * @param componentId The OpenEMS Edge Component-ID
      */
     public deleteComponentConfigWithState(ws: Websocket, componentId: string): Promise<JsonrpcResponseSuccess> {
-        const request = new DeleteComponentConfigRequest({ componentId: componentId });
+        const request = new DeleteComponentConfigRequest({
+            componentId: componentId,
+        });
         return this.sendRequest(ws, request);
     }
 
     /**
      * Sends a JSON-RPC Request. The Request is wrapped in a EdgeRpcRequest.
      *
-     * @param ws               the Websocket
-     * @param request          the JSON-RPC Request
-     * @param responseCallback the JSON-RPC Response callback
+     * @param ws The Websocket
+     * @param request The JSON-RPC Request
+     * @param responseCallback The JSON-RPC Response callback
      */
     public sendRequest<T = JsonrpcResponseSuccess>(ws: Websocket, request: JsonrpcRequest): Promise<T> {
         const wrap = new EdgeRpcRequest({ edgeId: this.id, payload: request });
         return new Promise((resolve, reject) => {
-            ws.sendRequest(wrap).then(response => {
-                resolve(response["result"]["payload"]);
-            }).catch(reason => {
-                reject(reason);
-            });
+            ws.sendRequest<EdgeRpcSuccess<T>>(wrap)
+                .then((response) => {
+                    resolve(response.result.payload);
+                })
+                .catch((reason) => {
+                    reject(reason);
+                });
         });
     }
 
     /**
-    * Sends a JSON-RPC Request. The Request is wrapped in a EdgeRpcRequest.
-    *
-    * @param ws               the Websocket
-    * @param request          the JSON-RPC Request
-    * @param responseCallback the JSON-RPC Response callback
-    */
-    public sendStateFullRequest<T = JsonrpcResponseSuccess>(ws: Websocket, request: JsonrpcRequest): Promise<T> {
+     * Sends a JSON-RPC Request. The Request is wrapped in a EdgeRpcRequest.
+     *
+     * @param ws The Websocket
+     * @param request The JSON-RPC Request
+     * @param responseCallback The JSON-RPC Response callback
+     */
+    public sendStatefulRequest<T = JsonrpcResponseSuccess>(ws: Websocket, request: JsonrpcRequest): Promise<T> {
         const wrap = new EdgeRpcRequest({ edgeId: this.id, payload: request });
         return new Promise((resolve, reject) => {
-            ws.sendStateFullRequest(wrap).then(response => {
-                resolve(response["result"]["payload"]);
-            }).catch(reason => {
-                reject(reason);
-            });
+            ws.sendStatefulRequest<EdgeRpcSuccess<T>>(wrap)
+                .then((response) => {
+                    resolve(response.result.payload);
+                })
+                .catch((reason) => {
+                    reject(reason);
+                });
         });
     }
 
     /**
      * Updates the configuration of a OpenEMS Edge App.
      *
-     * @param ws          the Websocket
-     * @param componentId the OpenEMS Edge Component-ID that the app is searched by
-     * @param properties  the properties to be updated.
+     * @param ws The Websocket
+     * @param componentId The OpenEMS Edge Component-ID that the app is searched by
+     * @param properties The properties to be updated.
      */
-    public updateAppConfig(ws: Websocket, componentId: string, properties: { name: string, value: string | number | boolean }[]): Promise<JsonrpcResponseSuccess> {
-        let request;
-        if (!hasUpdateAppVersion(this)) {
-            request = new UpdateComponentConfigRequest({ componentId: componentId, properties: properties });
-        } else {
-            const jsonObject = properties.reduce((acc, current) => {
+    public updateAppConfig(
+        ws: Websocket,
+        componentId: string,
+        properties: { name: string; value: string | number | boolean | Array<unknown> }[],
+    ): Promise<JsonrpcResponseSuccess> {
+        const jsonObject = properties.reduce<Record<string, string | number | boolean | Array<unknown>>>(
+            (acc, current) => {
                 acc[current.name] = current.value;
                 return acc;
-            }, {});
-            const payload = new UpdateAppConfigRequest({ componentId: componentId, properties: jsonObject });
-            request = new ComponentJsonApiRequest({
-                componentId: "_appManager",
-                payload: payload,
-            });
-        }
+            },
+            {},
+        );
+        const payload = new UpdateAppConfigRequest({
+            componentId: componentId,
+            properties: jsonObject,
+        });
+        const request = new ComponentJsonApiRequest({
+            componentId: "_appManager",
+            payload: payload,
+        });
         return this.sendRequest(ws, request);
     }
 
@@ -529,23 +630,20 @@ export class Edge {
     }
 
     /**
-     * Determines if the version of the edge is a SNAPSHOT.
+     * Determines if the version of the edge is a SNAPSHOT. Version strings are built like
+     * `major.minor.patch-branch.date.hash`. So any version string that contains a hyphen is a SNAPSHOT.
      *
-     * <p>
-     * Version strings are built like `major.minor.patch-branch.date.hash`. So any version string that contains a hyphen is a SNAPSHOT.
-     *
-     * @returns true if the version of the edge is a SNAPSHOT
+     * @returns True if the version of the edge is a SNAPSHOT
      */
     public isSnapshot(): boolean {
         return this.version.includes("-");
     }
 
     /**
-     * Evaluates whether the current Role is equal or more privileged than the
-     * given Role.
+     * Evaluates whether the current Role is equal or more privileged than the given Role.
      *
-     * @param role     the compared Role
-     * @return true if the current Role is equal or more privileged than the given Role
+     * @param role The compared Role
+     * @returns True if the current Role is equal or more privileged than the given Role
      */
     public roleIsAtLeast(role: Role | string): boolean {
         return Role.isAtLeast(this.role, role);
@@ -553,9 +651,9 @@ export class Edge {
 
     /**
      * Gets the Role of the Edge as a human-readable string.
-    *
-    * @returns the name of the role
-    */
+     *
+     * @returns The name of the role
+     */
     public getRoleString(): string {
         return Role[this.role].toLowerCase();
     }
@@ -563,95 +661,108 @@ export class Edge {
     /**
      * Gets the navigation tree
      *
-     * @param navigationTree current navigation tree
-     * @param translate the translate
-     * @returns the new navigation tree
+     * @param navigationTree Current navigation tree
+     * @param translate The translate
+     * @returns The new navigation tree
      */
-    public async createNavigationTree(translate: TranslateService, edge: Edge): Promise<NavigationTree> {
-        const baseNavigationTree: (translate: TranslateService) => ConstructorParameters<typeof NavigationTree> = (translate) => [
-            NavigationId.LIVE, { baseString: "live" }, { name: "home-outline" }, "live", "icon", [],
+    public createNavigationTree(translate: TranslateService, edge: Edge, service: Service, user: User): NavigationTree {
+        const config = this.getConfigSignal()();
+        AssertionUtils.assertIsDefined(config);
+        const sharedBottomNavigationBarTree = SharedBottomNavigationBar.getNavigationTree(
+            edge,
+            config,
+            translate,
+            service,
+            user,
+        );
+        const baseNavigationTree: (translate: TranslateService) => ConstructorParameters<typeof NavigationTree> = (
+            translate,
+        ) => [
+            NavigationId.ROOT,
+            { baseString: "device/" + edge.id },
+            { name: "oe-cockpit" },
+            "root",
+            "icon",
+            sharedBottomNavigationBarTree,
             null,
+            { hideFavorite: true },
         ];
 
-        const _baseNavigationTree: ConstructorParameters<typeof NavigationTree> = baseNavigationTree(translate).slice() as ConstructorParameters<typeof NavigationTree>;
+        const _baseNavigationTree: ConstructorParameters<typeof NavigationTree> = baseNavigationTree(
+            translate,
+        ).slice() as ConstructorParameters<typeof NavigationTree>;
         const navigationTree = new NavigationTree(..._baseNavigationTree);
-
-        // TODO find automated way to create reference for parents
-        navigationTree.setChild(NavigationId.LIVE, new NavigationTree(NavigationId.HISTORY, { baseString: "history" }, { name: "stats-chart-outline" }, translate.instant("GENERAL.HISTORY"), "label", [], null));
-
-        if (edge.isOnline === false) {
-            return navigationTree;
-        }
-
-        const conf = this.config.getValue();
-        this.addCommonWidgetNavigation(edge, conf, navigationTree, translate);
-        this.addControllerNavigation(edge, conf, navigationTree, translate);
-
-        const baseMode: NavigationTree["mode"] = "label";
-        for (const [componentId, component] of Object.entries(conf.components)) {
-            if (component.isEnabled == false) {
-                continue;
-            }
-
-            switch (component.factoryId) {
-                case "Controller.IO.Heating.Room":
-                    navigationTree.setChild(NavigationId.LIVE,
-                        new NavigationTree(
-                            componentId, { baseString: "io-heating-room/" + componentId }, { name: "flame", color: "danger" }, Name.METER_ALIAS_OR_ID(component), baseMode, [],
-                            navigationTree,));
-                    break;
-            }
-        }
-        navigationTree.setChild(NavigationId.LIVE, new NavigationTree("navigation-info", { baseString: "navigation-info" }, { name: "information-outline" }, translate.instant("GENERAL.HELP"), "label", [], null, "LOW"));
-        navigationTree.reorderByShowOrder(navigationTree);
         return navigationTree;
     }
 
-    public shouldShowAnnualReviewPopover(): boolean {
-        return this.role === Role.OWNER
-            && ObjectUtils.getKeySafely(this.settings, EdgeSettings.ANNUAL_REVIEW_2025) != null;
-    }
-
     /**
-     * Checks if privacy policy popover should be shown.
+     * Updates the settings for this edge.
      *
-     * @param websocket the websocket
-     * @returns
+     * @param key The key to update
+     * @param value The value for given key
      */
-    public async shouldShowPrivacyPolicyPopover(websocket: Websocket): Promise<boolean> {
-        return false;
+    public async updateEdgeSettingsWithProperty<K extends keyof EdgeSettingsConfig>(
+        key: K,
+        value: EdgeSettingsConfig[K],
+        websocket: Websocket,
+    ) {
+        const updatedSettings: Edge["settings"] = { ...this.settings, [key]: value };
+        const [err, _result] = await this.updateEdgeSettings(updatedSettings, websocket);
+        if (err !== null) {
+            throw err;
+        }
+
+        this.settings = updatedSettings;
+        return Promise.resolve();
     }
 
-    private addCommonWidgetNavigation(edge: Edge, conf: EdgeConfig, currentNavigationTree: NavigationTree, translate: TranslateService): void {
-        const classes = Widgets.parseWidgets(edge, conf).classes;
-
-        for (const clazz of classes) {
-            const navigationTree: ConstructorParameters<typeof NavigationTree> | null = Widgets.getCommonNavigationTree(edge, clazz, translate, conf);
-
-            if (navigationTree == null) {
-                continue;
-            }
-            currentNavigationTree.setChild(NavigationId.LIVE, new NavigationTree(...navigationTree));
-        }
+    public getFavoritesFromSettings(): (typeof this.settings)[EdgeSettings.FAVORITES] {
+        const favorites = this.settings?.[EdgeSettings.FAVORITES];
+        return {
+            includes: Array.isArray(favorites?.includes) ? favorites.includes : [],
+            excludes: Array.isArray(favorites?.excludes) ? favorites.excludes : [],
+        };
     }
 
-    private addControllerNavigation(edge: Edge, conf: EdgeConfig, currentNavigationTree: NavigationTree, translate: TranslateService): void {
-        const list = Widgets.parseWidgets(edge, conf).list;
+    /** Cleans up the schedule subscription when the edge is no longer needed. */
+    public destroy(websocket: Websocket): void {
+        void this.unsubscribeSchedule(websocket);
+    }
 
-        for (const item of list) {
-            const navigationTree: ConstructorParameters<typeof NavigationTree> | null = Widgets.getControllerNavigationTree(edge, item, translate, conf);
-
-            if (navigationTree == null) {
-                continue;
-            }
-
-            currentNavigationTree.setChild(NavigationId.LIVE, new NavigationTree(...navigationTree));
-        }
+    /** Removes the channel subscription entry for the given subscription id. */
+    private removeChannelSubscription(subscriptionId: string): void {
+        this.subscribedChannels = Object.fromEntries(
+            Object.entries(this.subscribedChannels).filter(([id]) => id !== subscriptionId),
+        );
     }
 
     /**
-   * Refresh the config.
-   */
+     * Replaces the channel subscription of the given subscription id and returns whether the union of all subscriptions
+     * changed.
+     *
+     * @param id A unique ID for this subscription (e.g. the component selector)
+     * @param channels The subscribed Channel-Addresses
+     * @returns True if the union of all subscriptions changed, i.e. the new state must be sent to the server
+     */
+    private replaceSubscription(id: string, channels: ChannelAddress[]): boolean {
+        const unionBefore = this.getSubscribedChannelIds();
+        this.subscribedChannels[id] = Array.of(...new Set([...(this.subscribedChannels[id] ?? []), ...channels]));
+        const unionAfter = this.getSubscribedChannelIds();
+        return (
+            unionBefore.size !== unionAfter.size || Array.from(unionBefore).some((channel) => !unionAfter.has(channel))
+        );
+    }
+
+    /** Gets the ids of all channels across all current subscriptions. */
+    private getSubscribedChannelIds(): Set<string> {
+        return new Set(
+            Object.values(this.subscribedChannels)
+                .flat()
+                .map((channel) => channel.toString()),
+        );
+    }
+
+    /** Refresh the config. */
     private refreshConfig(websocket: Websocket): void {
         // make sure to send not faster than every 1000 ms
         if (this.isRefreshConfigBlocked) {
@@ -665,22 +776,26 @@ export class Edge {
         }, 1000);
 
         const request = new GetEdgeConfigRequest();
-        this.sendRequest(websocket, request).then(response => {
-            const edgeConfigResponse = response as GetEdgeConfigResponse;
-            this.config.next(new EdgeConfig(this, edgeConfigResponse.result));
-            this._config.set(new EdgeConfig(this, edgeConfigResponse.result));
-        }).catch(reason => {
-            console.warn("Unable to refresh config", reason);
-            this.config.next(new EdgeConfig(this));
-            this._config.set(new EdgeConfig(this));
-        });
+        this.sendRequest(websocket, request)
+            .then((response) => {
+                const edgeConfigResponse = response as GetEdgeConfigResponse;
+                const config = new EdgeConfig(this, edgeConfigResponse.result);
+                this.config.next(config);
+                this._config.set(config);
+            })
+            .catch((reason) => {
+                console.warn("Unable to refresh config", reason);
+                const config = new EdgeConfig(this);
+                this.config.next(config);
+                this._config.set(config);
+            });
     }
 
     /**
-   * Sends a SubscribeChannelsRequest for all Channels in 'this.subscribedChannels'
-   *
-   * @param websocket the Websocket
-   */
+     * Sends a SubscribeChannelsRequest for all Channels in 'this.subscribedChannels'
+     *
+     * @param websocket The Websocket
+     */
     private sendSubscribeChannels(websocket: Websocket): void {
         // make sure to send not faster than every 100 ms
         if (this.subscribeChannelsTimeout == null) {
@@ -694,20 +809,22 @@ export class Edge {
                     channels.push(...this.subscribedChannels[componentId]);
                 }
                 const request = new SubscribeChannelsRequest(channels);
-                this.sendRequest(websocket, request).then(() => {
-                    this.subscribeChannelsSuccessful = true;
-                }).catch(reason => {
-                    this.subscribeChannelsSuccessful = false;
-                    console.warn(reason);
-                });
+                this.sendRequest(websocket, request)
+                    .then(() => {
+                        this.subscribeChannelsSuccessful = true;
+                    })
+                    .catch((reason) => {
+                        this.subscribeChannelsSuccessful = false;
+                        console.warn(reason);
+                    });
             }, 100);
         }
     }
     /**
-   * Sends a SubscribeChannelsRequest for all Channels in 'this.subscribedChannels'
-   *
-   * @param websocket the Websocket
-   */
+     * Sends a SubscribeChannelsRequest for all Channels in 'this.subscribedChannels'
+     *
+     * @param websocket The Websocket
+     */
     private sendSubscribeChannelsWithState(websocket: Websocket): void {
         // make sure to send not faster than every 100 ms
         if (this.subscribeChannelsTimeout == null) {
@@ -721,13 +838,32 @@ export class Edge {
                     channels.push(...this.subscribedChannels[componentId]);
                 }
                 const request = new SubscribeChannelsRequest(channels);
-                this.sendStateFullRequest(websocket, request).then(() => {
-                    this.subscribeChannelsSuccessful = true;
-                }).catch(reason => {
-                    this.subscribeChannelsSuccessful = false;
-                    console.warn(reason);
-                });
+                this.sendStatefulRequest(websocket, request)
+                    .then(() => {
+                        this.subscribeChannelsSuccessful = true;
+                    })
+                    .catch((reason) => {
+                        this.subscribeChannelsSuccessful = false;
+                        console.warn(reason);
+                    });
             }, 100);
         }
+    }
+
+    /**
+     * Updates the edge settings.
+     *
+     * @param settings The new settings to use
+     * @returns A Promise with either an Error or a JsonrpcResponseSuccess
+     */
+    private updateEdgeSettings(
+        settings: typeof this.settings,
+        websocket: Websocket,
+    ): Promise<[Error | null, JsonrpcResponseSuccess | null]> {
+        const request = new UpdateEdgeSettingsRequest({ edgeId: this.id, settings: settings });
+        if (environment.backend === "OpenEMS Edge") {
+            return Promise.resolve([new UnimplementedInEdgeError(request), null]);
+        }
+        return JsonRpcUtils.handle(websocket.sendRequest(request));
     }
 }

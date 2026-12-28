@@ -1,6 +1,8 @@
 package io.openems.edge.app.peakshaving;
 
+import static io.openems.edge.app.peakshaving.PeakShavingComponents.batteryInverter;
 import static io.openems.edge.core.appmanager.validator.Checkables.checkAppsNotInstalled;
+import static io.openems.edge.core.appmanager.validator.Checkables.checkCommercial100;
 import static io.openems.edge.core.appmanager.validator.Checkables.checkCommercial50Gen3;
 import static io.openems.edge.core.appmanager.validator.Checkables.checkCommercial92;
 import static io.openems.edge.core.appmanager.validator.Checkables.checkIndustrial;
@@ -172,6 +174,14 @@ public class PeakShaving extends AbstractOpenemsAppWithProps<PeakShaving, Proper
 							ComponentDef.Configuration.defaultConfig()) //
 			);
 
+			final var batteryInverterComponents = this.componentManager.getEdgeConfig()
+					.getComponentsByFactory("GoodWe.BatteryInverter");
+
+			if (!batteryInverterComponents.isEmpty()) {
+				final var batteryInverterComponent = batteryInverterComponents.getFirst();
+				components.add(batteryInverter(batteryInverterComponent));
+			}
+
 			return AppConfiguration.create() //
 					.addTask(Tasks.componentFromComponentConfig(components)) //
 					.onlyIf(t != ConfigurationTarget.VALIDATE,
@@ -185,7 +195,10 @@ public class PeakShaving extends AbstractOpenemsAppWithProps<PeakShaving, Proper
 	@Override
 	protected ValidatorConfig.Builder getValidateBuilder() {
 		return ValidatorConfig.create() //
-				.setCompatibleCheckableConfigs(checkIndustrial().or(checkCommercial92()).or(checkCommercial50Gen3())) //
+				.setCompatibleCheckableConfigs(checkIndustrial() //
+						.or(checkCommercial92()) //
+						.or(checkCommercial50Gen3()) //
+						.or(checkCommercial100())) //
 				.setInstallableCheckableConfigs(checkAppsNotInstalled("App.PeakShaving.PhaseAccuratePeakShaving",
 						"App.PeakShaving.TimeSlotPeakShaving", "App.PvSelfConsumption.SelfConsumptionOptimization"));
 	}

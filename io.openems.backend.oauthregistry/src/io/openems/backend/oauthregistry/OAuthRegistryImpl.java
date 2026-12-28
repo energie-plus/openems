@@ -1,9 +1,11 @@
 package io.openems.backend.oauthregistry;
 
 import static java.util.stream.Collectors.joining;
+import static java.util.stream.Collectors.toSet;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -18,12 +20,15 @@ import org.osgi.service.component.annotations.ReferencePolicyOption;
 
 import com.google.gson.JsonElement;
 
-import io.openems.backend.common.debugcycle.DebugLoggable;
 import io.openems.common.bridge.http.api.BridgeHttp;
 import io.openems.common.bridge.http.api.BridgeHttpFactory;
+import io.openems.common.bridge.http.logging.HttpBridgeLoggingServiceConfiguration;
+import io.openems.common.bridge.http.logging.HttpBridgeLoggingServiceDefinition;
 import io.openems.common.bridge.http.oauth.HttpBridgeOAuthService;
 import io.openems.common.bridge.http.oauth.HttpBridgeOAuthServiceDefinition;
 import io.openems.common.bridge.http.oauth.model.GetTokens;
+import io.openems.common.logger.DebugLoggable;
+import io.openems.common.utils.StringUtils;
 
 @Component
 public class OAuthRegistryImpl implements OAuthRegistry, DebugLoggable {
@@ -50,6 +55,8 @@ public class OAuthRegistryImpl implements OAuthRegistry, DebugLoggable {
 	@Activate
 	private void activate() {
 		this.bridgeHttp = this.bridgeHttpFactory.get();
+		this.bridgeHttp.createService(new HttpBridgeLoggingServiceDefinition(
+				HttpBridgeLoggingServiceConfiguration.contextId("OAuthRegistry")));
 		this.oAuthService = this.bridgeHttp.createService(HttpBridgeOAuthServiceDefinition.INSTANCE);
 	}
 
@@ -70,6 +77,15 @@ public class OAuthRegistryImpl implements OAuthRegistry, DebugLoggable {
 		} catch (Exception e) {
 			return CompletableFuture.failedFuture(e);
 		}
+	}
+
+	@Override
+	public Set<String> getRedirectUris() {
+		return this.oAuthClients.values().stream() //
+				.map(OAuthClient::redirectUri) //
+				// a client without a configured redirect uri must not widen the allow-list
+				.filter(uri -> !StringUtils.isNullOrBlank(uri)) //
+				.collect(toSet());
 	}
 
 	@Override
@@ -100,7 +116,7 @@ public class OAuthRegistryImpl implements OAuthRegistry, DebugLoggable {
 	}
 
 	private void incrementMetric(String name) {
-		this.metrics.computeIfAbsent(name, k -> new AtomicInteger(0)).incrementAndGet();
+		this.metrics.computeIfAbsent(name, _ -> new AtomicInteger(0)).incrementAndGet();
 	}
 
 	private CompletableFuture<OAuthTokens> fetchTokensHttpBridge(String identifier, List<String> scopes,

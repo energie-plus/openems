@@ -3,6 +3,7 @@ package io.openems.edge.energy.optimizer;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static com.google.common.collect.ImmutableSortedMap.toImmutableSortedMap;
+import static io.openems.common.utils.GathererUtils.filterIsInstance;
 
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -26,6 +27,7 @@ import io.openems.edge.energy.api.handler.EnergyScheduleHandler;
 import io.openems.edge.energy.api.handler.Fitness;
 import io.openems.edge.energy.api.simulation.EnergyFlow;
 import io.openems.edge.energy.api.simulation.GlobalOptimizationContext;
+import io.openems.edge.energy.api.simulation.GlobalOptimizationContext.Ess;
 import io.openems.edge.energy.api.simulation.GlobalOptimizationContext.Period.Hour;
 import io.openems.edge.energy.api.simulation.GlobalOptimizationContext.Period.Quarter;
 import io.openems.edge.energy.api.simulation.GocUtils;
@@ -40,6 +42,7 @@ public record SimulationResult(//
 				? extends EnergyScheduleHandler.WithDifferentModes, //
 				ImmutableSortedMap<ZonedDateTime, DifferentModes.Period.Transition>> schedules, //
 		ImmutableSet<? extends EnergyScheduleHandler.WithOnlyOneMode> eshsWithOnlyOneMode, //
+		Ess ess, //
 		int simulationsCounter, //
 		int generationsCounter) {
 
@@ -73,7 +76,7 @@ public record SimulationResult(//
 	 * An empty {@link SimulationResult}.
 	 */
 	public static final SimulationResult EMPTY_SIMULATION_RESULT = new SimulationResult(Fitness.builder().build(), //
-			ImmutableSortedMap.of(), ImmutableMap.of(), ImmutableSet.of(), 0, 0);
+			ImmutableSortedMap.of(), ImmutableMap.of(), ImmutableSet.of(), new Ess(0, 0, 0, 0), 0, 0);
 
 	protected static class BestScheduleCollector {
 		private final ImmutableSortedMap.Builder<ZonedDateTime, SimulationResult.Period> periods = //
@@ -87,7 +90,7 @@ public record SimulationResult(//
 
 		protected synchronized void addMode(ZonedDateTime time, EnergyScheduleHandler.WithDifferentModes esh,
 				int postProcessedMode) {
-			var modes = this.modesPerEsh.computeIfAbsent(esh, e -> new TreeMap<ZonedDateTime, Integer>());
+			var modes = this.modesPerEsh.computeIfAbsent(esh, _ -> new TreeMap<ZonedDateTime, Integer>());
 			modes.put(time, postProcessedMode);
 		}
 	}
@@ -136,8 +139,7 @@ public record SimulationResult(//
 						}));
 
 		var eshsWithOnlyOneMode = goc.eshs().stream() //
-				.filter(EnergyScheduleHandler.WithOnlyOneMode.class::isInstance)
-				.map(EnergyScheduleHandler.WithOnlyOneMode.class::cast) //
+				.gather(filterIsInstance(EnergyScheduleHandler.WithOnlyOneMode.class)) //
 				.collect(toImmutableSet());
 
 		return new SimulationResult(//
@@ -145,6 +147,7 @@ public record SimulationResult(//
 				periods, //
 				schedules, //
 				eshsWithOnlyOneMode, //
+				goc.ess(), //
 				simulationsCounter, //
 				generationsCounter);
 	}
@@ -178,8 +181,8 @@ public record SimulationResult(//
 		final var quarterSchedule = IntStream.range(0, goc.periods().size()) //
 				.flatMap(periodIndex -> switch (goc.periods().get(periodIndex)) {
 				case GlobalOptimizationContext.Period.Hour ph //
-					-> ph.quarterPeriods().stream().mapToInt(ignore -> periodIndex); // repeat
-				case GlobalOptimizationContext.Period.Quarter pq //
+					-> ph.quarterPeriods().stream().mapToInt(_ -> periodIndex); // repeat
+				case GlobalOptimizationContext.Period.Quarter _ //
 					-> IntStream.of(periodIndex);
 				}) //
 				.map(periodIndex -> periodIndex < schedule.length //

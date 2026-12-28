@@ -6,10 +6,9 @@ import static io.openems.edge.controller.io.heatingelement.ControllerIoHeatingEl
 import static io.openems.edge.controller.io.heatingelement.ControllerIoHeatingElement.ChannelId.STATUS;
 import static java.time.temporal.ChronoUnit.SECONDS;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import io.openems.common.exceptions.OpenemsError.OpenemsNamedException;
-import io.openems.common.test.DummyConfigurationAdmin;
 import io.openems.common.test.TimeLeapClock;
 import io.openems.edge.common.sum.DummySum;
 import io.openems.edge.common.test.AbstractComponentTest.TestCase;
@@ -27,7 +26,7 @@ import io.openems.edge.meter.test.DummyElectricityMeter;
  * A test to check if the controller is behaving correctly if the mode
  * unreachable and active_forced_limit is reached.
  */
-public class ControllerHeatingElementImplTest7 {
+class ControllerHeatingElementImplTest7 {
 
 	private static final TimeLeapClock CLOCK = createDummyClock();
 
@@ -35,7 +34,6 @@ public class ControllerHeatingElementImplTest7 {
 		return new ControllerTest(new ControllerIoHeatingElementImpl()) //
 				.addReference("componentManager", new DummyComponentManager(CLOCK)) //
 				.addReference("sum", new DummySum()) //
-				.addReference("cm", new DummyConfigurationAdmin()) //
 				.addReference("meter", new DummyElectricityMeter("meter3")) //
 				.addComponent(new DummyInputOutput("io0")) //
 				.activate(MyConfig.create() //
@@ -58,7 +56,7 @@ public class ControllerHeatingElementImplTest7 {
 	}
 
 	@Test
-	public void testUnreachable() throws Exception {
+	void testUnreachable() throws Exception {
 		prepareTest(19000, "04:00") //
 				.next(new TestCase() //
 						.timeleap(CLOCK, 1, SECONDS) //
@@ -81,7 +79,7 @@ public class ControllerHeatingElementImplTest7 {
 	}
 
 	@Test
-	public void testActiveForce() throws Exception {
+	void testActiveForce() throws Exception {
 		prepareTest(10000, "08:10") //
 				.next(new TestCase() //
 						.timeleap(CLOCK, 1, SECONDS) //

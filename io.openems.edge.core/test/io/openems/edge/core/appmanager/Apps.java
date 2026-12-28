@@ -23,6 +23,7 @@ import io.openems.edge.app.TestMultipleIds;
 import io.openems.edge.app.TestPermissions;
 import io.openems.edge.app.api.AppCleverPv;
 import io.openems.edge.app.api.AppEnerixControl;
+import io.openems.edge.app.api.AppOrtsnetzAuslastung;
 import io.openems.edge.app.api.ModbusRtuApiReadOnly;
 import io.openems.edge.app.api.ModbusRtuApiReadWrite;
 import io.openems.edge.app.api.ModbusTcpApiReadOnly;
@@ -31,8 +32,11 @@ import io.openems.edge.app.api.MqttApi;
 import io.openems.edge.app.api.RestJsonApiReadOnly;
 import io.openems.edge.app.api.RestJsonApiReadWrite;
 import io.openems.edge.app.api.TimedataInfluxDb;
+import io.openems.edge.app.core.AppMeta;
+import io.openems.edge.app.ess.AppEssSingle;
 import io.openems.edge.app.ess.AppSohCycle;
 import io.openems.edge.app.ess.FixActivePower;
+import io.openems.edge.app.ess.FixReactivePower;
 import io.openems.edge.app.ess.FixStateOfCharge;
 import io.openems.edge.app.ess.Limiter14a;
 import io.openems.edge.app.ess.PowerPlantController;
@@ -51,6 +55,8 @@ import io.openems.edge.app.evcs.readonly.AppHardyBarthReadOnly;
 import io.openems.edge.app.evcs.readonly.HeidelbergEvcsReadOnly;
 import io.openems.edge.app.evcs.readonly.KebaEvcsReadOnly;
 import io.openems.edge.app.evcs.readonly.MennekesEvcsReadOnly;
+import io.openems.edge.app.evse.AppAlfenEvse;
+import io.openems.edge.app.evse.AppAmbiboxEvse;
 import io.openems.edge.app.evse.AppEvseCluster;
 import io.openems.edge.app.evse.AppKebaEvse;
 import io.openems.edge.app.evse.AppMennekesEvse;
@@ -58,7 +64,9 @@ import io.openems.edge.app.evse.vehicle.AppGenericVehicle;
 import io.openems.edge.app.hardware.GpioHardwareType;
 import io.openems.edge.app.hardware.IoGpio;
 import io.openems.edge.app.hardware.KMtronic8Channel;
+import io.openems.edge.app.hardware.MasterBox2v0;
 import io.openems.edge.app.heat.AppHeatAskoma;
+import io.openems.edge.app.heat.AppHeatMyPv;
 import io.openems.edge.app.heat.CombinedHeatAndPower;
 import io.openems.edge.app.heat.HeatAskomaReadOnly;
 import io.openems.edge.app.heat.HeatMyPvReadOnly;
@@ -72,6 +80,8 @@ import io.openems.edge.app.integratedsystem.FeneconHome30;
 import io.openems.edge.app.integratedsystem.FeneconHome6;
 import io.openems.edge.app.integratedsystem.FeneconMiniEs33;
 import io.openems.edge.app.integratedsystem.FeneconMiniEs36;
+import io.openems.edge.app.integratedsystem.FeneconPro912;
+import io.openems.edge.app.integratedsystem.FeneconPro912Cluster;
 import io.openems.edge.app.integratedsystem.FeneconProHybrid10;
 import io.openems.edge.app.integratedsystem.FeneconProHybrid910;
 import io.openems.edge.app.integratedsystem.FeneconProHybridGw;
@@ -85,10 +95,7 @@ import io.openems.edge.app.integratedsystem.fenecon.commercial.FeneconCommercial
 import io.openems.edge.app.integratedsystem.fenecon.commercial.FeneconCommercial92;
 import io.openems.edge.app.integratedsystem.fenecon.commercial.FeneconCommercial92ClusterMaster;
 import io.openems.edge.app.integratedsystem.fenecon.commercial.FeneconCommercial92ClusterSlave;
-import io.openems.edge.app.integratedsystem.fenecon.industrial.l.Ilk710;
-import io.openems.edge.app.integratedsystem.fenecon.industrial.s.Isk010;
-import io.openems.edge.app.integratedsystem.fenecon.industrial.s.Isk011;
-import io.openems.edge.app.integratedsystem.fenecon.industrial.s.Isk110;
+import io.openems.edge.app.loadcontrol.AppBraiinsOsDiy;
 import io.openems.edge.app.loadcontrol.ManualRelayControl;
 import io.openems.edge.app.loadcontrol.ThresholdControl;
 import io.openems.edge.app.meter.CarloGavazziMeter;
@@ -98,6 +105,7 @@ import io.openems.edge.app.meter.JanitzaMeter;
 import io.openems.edge.app.meter.KdkMeter;
 import io.openems.edge.app.meter.PhoenixContactMeter;
 import io.openems.edge.app.meter.PqPlusMeter;
+import io.openems.edge.app.meter.SiemensMeter;
 import io.openems.edge.app.meter.SocomecMeter;
 import io.openems.edge.app.meter.gridmeter.GridMeterGoodWe;
 import io.openems.edge.app.meter.gridmeter.GridMeterJanitza;
@@ -111,11 +119,13 @@ import io.openems.edge.app.openemshardware.TechbaseCm4;
 import io.openems.edge.app.openemshardware.TechbaseCm4Max;
 import io.openems.edge.app.openemshardware.TechbaseCm4s;
 import io.openems.edge.app.openemshardware.TechbaseCm4sGen2;
+import io.openems.edge.app.openemshardware.TechbaseCm4sGen3;
 import io.openems.edge.app.peakshaving.PeakShaving;
 import io.openems.edge.app.peakshaving.PhaseAccuratePeakShaving;
 import io.openems.edge.app.peakshaving.TimeSlotPeakShaving;
 import io.openems.edge.app.prediction.AppPredictionDefault;
 import io.openems.edge.app.prediction.AppPredictionUnmanagedConsumption;
+import io.openems.edge.app.prediction.AppWeatherPrediction;
 import io.openems.edge.app.pvinverter.FroniusPvInverter;
 import io.openems.edge.app.pvinverter.KacoPvInverter;
 import io.openems.edge.app.pvinverter.KostalPvInverter;
@@ -123,6 +133,7 @@ import io.openems.edge.app.pvinverter.SmaPvInverter;
 import io.openems.edge.app.pvinverter.SolarEdgePvInverter;
 import io.openems.edge.app.pvselfconsumption.GridOptimizedCharge;
 import io.openems.edge.app.pvselfconsumption.SelfConsumptionOptimization;
+import io.openems.edge.app.tariff.gridsell.manual.fixed.AppTariffManualFixedGridSell;
 import io.openems.edge.app.timeofusetariff.AncillaryCosts;
 import io.openems.edge.app.timeofusetariff.AppLuoxEnergy;
 import io.openems.edge.app.timeofusetariff.AwattarHourly;
@@ -130,12 +141,14 @@ import io.openems.edge.app.timeofusetariff.EntsoE;
 import io.openems.edge.app.timeofusetariff.Ews;
 import io.openems.edge.app.timeofusetariff.GroupeE;
 import io.openems.edge.app.timeofusetariff.RabotCharge;
+import io.openems.edge.app.timeofusetariff.SpotTariffVendor;
 import io.openems.edge.app.timeofusetariff.StadtwerkHassfurt;
 import io.openems.edge.app.timeofusetariff.StromdaoCorrently;
 import io.openems.edge.app.timeofusetariff.Swisspower;
 import io.openems.edge.app.timeofusetariff.Tibber;
 import io.openems.edge.app.timeofusetariff.manual.OctopusGo;
 import io.openems.edge.app.timeofusetariff.manual.OctopusHeat;
+import io.openems.edge.app.timeofusetariff.manual.fixed.gridbuy.AppTariffManualFixedGridBuy;
 import io.openems.edge.common.component.ComponentManager;
 import io.openems.edge.common.host.Host;
 import io.openems.edge.common.meta.Meta;
@@ -274,46 +287,6 @@ public final class Apps {
 	}
 
 	/**
-	 * Test method for creating a {@link Ilk710}.
-	 * 
-	 * @param t the {@link AppManagerTestBundle}
-	 * @return the {@link OpenemsApp} instance
-	 */
-	public static final Ilk710 feneconIndustrialLIlk710(AppManagerTestBundle t) {
-		return app(t, Ilk710::new, "App.FENECON.Industrial.L.ILK710");
-	}
-
-	/**
-	 * Test method for creating a {@link Isk110}.
-	 * 
-	 * @param t the {@link AppManagerTestBundle}
-	 * @return the {@link OpenemsApp} instance
-	 */
-	public static final Isk110 feneconIndustrialSIsk110(AppManagerTestBundle t) {
-		return app(t, Isk110::new, "App.FENECON.Industrial.S.ISK110");
-	}
-
-	/**
-	 * Test method for creating a {@link Isk010}.
-	 * 
-	 * @param t the {@link AppManagerTestBundle}
-	 * @return the {@link OpenemsApp} instance
-	 */
-	public static final Isk010 feneconIndustrialSIsk010(AppManagerTestBundle t) {
-		return app(t, Isk010::new, "App.FENECON.Industrial.S.ISK010");
-	}
-
-	/**
-	 * Test method for creating a {@link Isk011}.
-	 * 
-	 * @param t the {@link AppManagerTestBundle}
-	 * @return the {@link OpenemsApp} instance
-	 */
-	public static final Isk011 feneconIndustrialSIsk011(AppManagerTestBundle t) {
-		return app(t, Isk011::new, "App.FENECON.Industrial.S.ISK011");
-	}
-
-	/**
 	 * Test method for creating a {@link FeneconProHybrid10}.
 	 *
 	 * @param t the {@link AppManagerTestBundle}
@@ -363,6 +336,26 @@ public final class Apps {
 		return app(t, FeneconMiniEs36::new, "App.FENECON.Mini.ES.3.6");
 	}
 
+	/**
+	 * Test method for creating a {@link FeneconPro912}.
+	 *
+	 * @param t the {@link AppManagerTestBundle}
+	 * @return the {@link OpenemsApp} instance
+	 */
+	public static final FeneconPro912 feneconPro912(AppManagerTestBundle t) {
+		return app(t, FeneconPro912::new, "App.FENECON.Pro.9.12");
+	}
+
+	/**
+	 * Test method for creating a {@link FeneconPro912Cluster}.
+	 *
+	 * @param t the {@link AppManagerTestBundle}
+	 * @return the {@link OpenemsApp} instance
+	 */
+	public static final FeneconPro912Cluster feneconPro912Cluster(AppManagerTestBundle t) {
+		return app(t, FeneconPro912Cluster::new, "App.FENECON.Pro.9.12.Cluster");
+	}
+
 	// TimeOfUseTariff
 
 	/**
@@ -373,6 +366,26 @@ public final class Apps {
 	 */
 	public static final AncillaryCosts ancillaryCosts(AppManagerTestBundle t) {
 		return app(t, AncillaryCosts::new, "App.TimeOfUseTariff.AncillaryCosts");
+	}
+
+	/**
+	 * Creates a fixed grid-buy tariff app.
+	 *
+	 * @param t the {@link AppManagerTestBundle}
+	 * @return the {@link OpenemsApp} instance
+	 */
+	public static final AppTariffManualFixedGridBuy fixedGridBuyTariff(AppManagerTestBundle t) {
+		return app(t, AppTariffManualFixedGridBuy::new, "App.Tariff.Manual.Fixed.GridBuy");
+	}
+
+	/**
+	 * Creates a fixed grid-sell tariff app.
+	 *
+	 * @param t the {@link AppManagerTestBundle}
+	 * @return the {@link OpenemsApp} instance
+	 */
+	public static final AppTariffManualFixedGridSell fixedGridSellTariff(AppManagerTestBundle t) {
+		return app(t, AppTariffManualFixedGridSell::new, "App.Tariff.Manual.Fixed.GridSell");
 	}
 
 	/**
@@ -423,6 +436,16 @@ public final class Apps {
 	 */
 	public static final GroupeE groupeE(AppManagerTestBundle t) {
 		return app(t, GroupeE::new, "App.TimeOfUseTariff.GroupeE");
+	}
+
+	/**
+	 * Test method for creating a {@link SpotTariffVendor}.
+	 * 
+	 * @param t the {@link AppManagerTestBundle}
+	 * @return the {@link OpenemsApp} instance
+	 */
+	public static final SpotTariffVendor spotTariffVendor(AppManagerTestBundle t) {
+		return app(t, SpotTariffVendor::new, "App.Tariff.SpotTariff");
 	}
 
 	/**
@@ -566,6 +589,16 @@ public final class Apps {
 	}
 
 	/**
+	 * Test method for creating a {@link TechbaseCm4sGen3}.
+	 *
+	 * @param t the {@link AppManagerTestBundle}
+	 * @return the {@link OpenemsApp} instance
+	 */
+	public static final TechbaseCm4sGen3 techbaseCm4sGen3(AppManagerTestBundle t) {
+		return app(t, TechbaseCm4sGen3::new, "App.OpenemsHardware.CM4S.Gen3");
+	}
+
+	/**
 	 * Test method for creating a {@link TestPermissions}.
 	 * 
 	 * @param t the {@link AppManagerTestBundle}
@@ -688,6 +721,16 @@ public final class Apps {
 	}
 
 	/**
+	 * Test method for creating a {@link AppOrtsnetzAuslastung}.
+	 * 
+	 * @param t the {@link AppManagerTestBundle}
+	 * @return the {@link OpenemsApp} instance
+	 */
+	public static final AppOrtsnetzAuslastung ortsnetzAuslastung(AppManagerTestBundle t) {
+		return app(t, AppOrtsnetzAuslastung::new, "App.Cloud.OrtsnetzAuslastung");
+	}
+
+	/**
 	 * Test method for creating a {@link ModbusTcpApiReadOnly}.
 	 * 
 	 * @param t the {@link AppManagerTestBundle}
@@ -755,6 +798,18 @@ public final class Apps {
 	 */
 	public static final RestJsonApiReadWrite restJsonApiReadWrite(AppManagerTestBundle t) {
 		return app(t, RestJsonApiReadWrite::new, "App.Api.RestJson.ReadWrite");
+	}
+
+	// core
+
+	/**
+	 * Test method for creating a {@link AppMeta}.
+	 *
+	 * @param t the {@link AppManagerTestBundle}
+	 * @return the {@link OpenemsApp} instance
+	 */
+	public static OpenemsApp meta(AppManagerTestBundle t) {
+		return app(t, AppMeta::new, "App.Core.Meta");
 	}
 
 	// Evcs
@@ -837,6 +892,26 @@ public final class Apps {
 	 */
 	public static final AppMennekesEvse mennekesEvse(AppManagerTestBundle t) {
 		return app(t, AppMennekesEvse::new, AppMennekesEvse.APP_EVSE_MENNEKES);
+	}
+
+	/**
+	 * Test method for creating a {@link AppAlfenEvse}.
+	 *
+	 * @param t the {@link AppManagerTestBundle}
+	 * @return the {@link OpenemsApp} instance
+	 */
+	public static final AppAlfenEvse alfenEvse(AppManagerTestBundle t) {
+		return app(t, AppAlfenEvse::new, AppAlfenEvse.APP_EVSE_ALFEN);
+	}
+
+	/**
+	 * Test method for creating a {@link AppAmbiboxEvse}.
+	 *
+	 * @param t the {@link AppManagerTestBundle}
+	 * @return the {@link OpenemsApp} instance
+	 */
+	public static final AppAmbiboxEvse ambiboxEvse(AppManagerTestBundle t) {
+		return app(t, AppAmbiboxEvse::new, "App.Evse.ChargePoint.Ambibox");
 	}
 
 	/**
@@ -971,6 +1046,16 @@ public final class Apps {
 		return app(t, IoGpio::new, "App.Hardware.IoGpio");
 	}
 
+	/**
+	 * Test method for creating a {@link MasterBox2v0}.
+	 * 
+	 * @param t the {@link AppManagerTestBundle}
+	 * @return the {@link OpenemsApp} instance
+	 */
+	public static final MasterBox2v0 masterBox2v0(AppManagerTestBundle t) {
+		return app(t, MasterBox2v0::new, "App.Hardware.MasterBox2v0");
+	}
+
 	// Heat
 
 	/**
@@ -1067,6 +1152,16 @@ public final class Apps {
 		return app(t, ThresholdControl::new, "App.LoadControl.ThresholdControl");
 	}
 
+	/**
+	 * Test method for creating a {@link AppBraiinsOsDiy}.
+	 *
+	 * @param t the {@link AppManagerTestBundle}
+	 * @return the {@link OpenemsApp} instance
+	 */
+	public static final AppBraiinsOsDiy braiinsOsDiy(AppManagerTestBundle t) {
+		return app(t, AppBraiinsOsDiy::new, "App.LoadControl.BraiinsOs");
+	}
+
 	// Meter
 
 	/**
@@ -1096,7 +1191,17 @@ public final class Apps {
 	 * @return the {@link OpenemsApp} instance
 	 */
 	public static final SocomecMeter socomecMeter(AppManagerTestBundle t) {
-		return app(t, SocomecMeter::new, "App.Meter.Socomec");
+		return app(t, SocomecMeter::new, SocomecMeter.APP_METER_SOCOMEC);
+	}
+
+	/**
+	 * Test method for creating a {@link SiemensMeter}.
+	 *
+	 * @param t the {@link AppManagerTestBundle}
+	 * @return the {@link OpenemsApp} instance
+	 */
+	public static final SiemensMeter siemensMeter(AppManagerTestBundle t) {
+		return app(t, SiemensMeter::new, "App.Meter.Siemens");
 	}
 
 	/**
@@ -1286,6 +1391,16 @@ public final class Apps {
 	}
 
 	/**
+	 * Test method for creating a {@link FixReactivePower}.
+	 *
+	 * @param t the {@link AppManagerTestBundle}
+	 * @return the {@link OpenemsApp} instance
+	 */
+	public static final FixReactivePower fixReactivePower(AppManagerTestBundle t) {
+		return app(t, FixReactivePower::new, "App.Ess.FixReactivePower");
+	}
+
+	/**
 	 * Test method for creating a {@link FixStateOfCharge}.
 	 * 
 	 * @param t the {@link AppManagerTestBundle}
@@ -1336,6 +1451,16 @@ public final class Apps {
 	}
 
 	/**
+	 * Test method for creating a {@link AppEssSingle}.
+	 *
+	 * @param t the {@link AppManagerTestBundle}
+	 * @return the {@link OpenemsApp} instance
+	 */
+	public static final AppEssSingle essSingle(AppManagerTestBundle t) {
+		return app(t, AppEssSingle::new, AppEssSingle.APP_ID);
+	}
+
+	/**
 	 * Test method for creating a {@link HeatMyPvReadOnly}.
 	 * 
 	 * @param t the {@link AppManagerTestBundle}
@@ -1343,6 +1468,16 @@ public final class Apps {
 	 */
 	public static final HeatMyPvReadOnly heatMyPvReadOnly(AppManagerTestBundle t) {
 		return app(t, HeatMyPvReadOnly::new, "App.Heat.MyPv.ReadOnly");
+	}
+
+	/**
+	 * Test method for creating a {@link AppHeatMyPv}.
+	 *
+	 * @param t the {@link AppManagerTestBundle}
+	 * @return the {@link OpenemsApp} instance
+	 */
+	public static final AppHeatMyPv heatMyPv(AppManagerTestBundle t) {
+		return app(t, AppHeatMyPv::new, "App.Heat.MyPv");
 	}
 
 	/**
@@ -1383,6 +1518,16 @@ public final class Apps {
 	 */
 	public static final AppPredictionUnmanagedConsumption predictionUnmanagedConsumption(AppManagerTestBundle t) {
 		return app(t, AppPredictionUnmanagedConsumption::new, "App.Prediction.UnmanagedConsumption");
+	}
+
+	/**
+	 * Test method for creating a {@link AppWeatherPrediction}.
+	 *
+	 * @param t the {@link AppManagerTestBundle}
+	 * @return the {@link OpenemsApp} instance
+	 */
+	public static final AppWeatherPrediction weatherPrediction(AppManagerTestBundle t) {
+		return app(t, AppWeatherPrediction::new, "App.Prediction.Weather");
 	}
 
 	/**

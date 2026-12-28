@@ -1,0 +1,23 @@
+import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { ReactiveFormsModule } from "@angular/forms";
+import { IonicModule } from "@ionic/angular";
+import { AbstractHistoryChartOverview } from "src/app/shared/components/chart/abstractHistoryChartOverview";
+import { ChartComponentsModule } from "src/app/shared/components/chart/chart.module";
+import { HistoryDataErrorModule } from "src/app/shared/components/history-data-error/history-data-error.module";
+import { PickdateComponentModule } from "src/app/shared/components/pickdate/pickdate.module";
+import { ControllerChpChartComponent } from "../chart/chart";
+
+@Component({
+    selector: "controller-chp-overview",
+    templateUrl: "./overview.html",
+    changeDetection: ChangeDetectionStrategy.Eager,
+    imports: [
+        ReactiveFormsModule,
+        IonicModule,
+        ChartComponentsModule,
+        PickdateComponentModule,
+        HistoryDataErrorModule,
+        ControllerChpChartComponent,
+    ],
+})
+export class ControllerChpOverviewComponent extends AbstractHistoryChartOverview {}

@@ -64,12 +64,12 @@ public class EdgeRpcRequestHandler {
 		var edgeId = edgeRpcRequest.getEdgeId();
 		var request = edgeRpcRequest.getPayload();
 
-		final var role = this.parent.metadata.assertUserRole(user, edgeId, Role.GUEST, EdgeRpcRequest.METHOD);
+		final var role = this.parent.metadata.assertRoleIsAtLeast(user, edgeId, Role.GUEST, EdgeRpcRequest.METHOD);
 
 		var resultFuture = switch (request.getMethod()) {
 		case AppCenterRequest.METHOD -> AppCenterHandler.handleUserRequest(this.parent.appCenterMetadata, //
 				t -> this.handleRequest(user, messageId, t), //
-				AppCenterRequest.from(request), user, edgeId);
+				AppCenterRequest.from(request), user, role, edgeId);
 
 		case QueryHistoricTimeseriesDataRequest.METHOD ->
 			this.handleQueryHistoricDataRequest(edgeId, user, QueryHistoricTimeseriesDataRequest.from(request));

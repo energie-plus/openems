@@ -22,10 +22,10 @@ import io.openems.edge.energy.api.handler.EnergyScheduleHandler;
 import io.openems.edge.energy.api.test.DummyEnergySchedulable;
 import io.openems.edge.scheduler.api.test.DummyScheduler;
 
-public class UtilsTest {
+class UtilsTest {
 
 	@Test
-	public void testCalculateSleepMillis() {
+	void testCalculateSleepMillis() {
 		final var clock = createDummyClock();
 		assertEquals(Duration.ofMinutes(15).toMillis() + 100, calculateSleepMillis(clock));
 
@@ -34,7 +34,7 @@ public class UtilsTest {
 	}
 
 	@Test
-	public void testCalculateExecutionLimitSeconds() {
+	void testCalculateExecutionLimitSeconds() {
 		final var clock = createDummyClock();
 		assertEquals(Duration.ofMinutes(14).plusSeconds(55).toSeconds(), calculateExecutionLimitSeconds(clock));
 
@@ -49,7 +49,7 @@ public class UtilsTest {
 	}
 
 	@Test
-	public void testCalculateAdjustedDelay_ShouldReturnRequestedDelay_WhenSmallerThanMaxAllowed() {
+	void testCalculateAdjustedDelay_ShouldReturnRequestedDelay_WhenSmallerThanMaxAllowed() {
 		var clock = Clock.fixed(Instant.parse("2026-01-13T10:15:30Z"), ZoneId.of("UTC"));
 		var requestedDelay = Duration.ofSeconds(5);
 
@@ -59,23 +59,43 @@ public class UtilsTest {
 	}
 
 	@Test
-	public void testCalculateAdjustedDelay_ShouldReturnAdjustedDelay_WhenGreaterThanMaxAllowed() {
-		var clock = Clock.fixed(Instant.parse("2026-01-13T10:28:30Z"), ZoneId.of("UTC"));
-		var requestedDelay = Duration.ofSeconds(31);
+	void testCalculateAdjustedDelay_shouldReturnRequestedDelay_whenBelowMaxAllowedDelay() {
+		var clock = Clock.fixed(//
+				Instant.parse("2026-01-13T10:28:30Z"), //
+				ZoneId.of("UTC"));
 
-		var adjustedDelay = Utils.calculateAdjustedDelay(clock, requestedDelay);
+		var durationUntilNextQuarter = DateUtils.durationUntilNextQuarter(clock);
+		var maxAllowedDelay = durationUntilNextQuarter.minus(Optimizer.BUFFER_LATEST_START);
+		var requestedDelay = maxAllowedDelay.minusSeconds(1);
 
-		var expectedDelay = DateUtils.durationUntilNextQuarter(clock).plus(Optimizer.BUFFER_START);
-		assertEquals(expectedDelay, adjustedDelay);
+		var actual = Utils.calculateAdjustedDelay(clock, requestedDelay);
+
+		assertEquals(requestedDelay, actual);
 	}
 
 	@Test
-	public void testSortByScheduler() {
+	void testCalculateAdjustedDelay_shouldReturnAdjustedDelay_whenMaxAllowedDelayIsReached() {
+		var clock = Clock.fixed(//
+				Instant.parse("2026-01-13T10:28:30Z"), //
+				ZoneId.of("UTC"));
+
+		var durationUntilNextQuarter = DateUtils.durationUntilNextQuarter(clock);
+		var requestedDelay = durationUntilNextQuarter.minus(Optimizer.BUFFER_LATEST_START);
+
+		var actual = Utils.calculateAdjustedDelay(clock, requestedDelay);
+
+		var expected = durationUntilNextQuarter.plus(Optimizer.BUFFER_START);
+
+		assertEquals(expected, actual);
+	}
+
+	@Test
+	void testSortByScheduler() {
 		final var scheduler = new DummyScheduler("scheduler0") //
 				.setControllers("d", "f", null, "b");
 		final var list = Stream.of("a", "b", "c", "d", "e") //
 				.<EnergySchedulable>map(
-						id -> new DummyEnergySchedulable<EnergyScheduleHandler>("Controller.Dummy", id, (cmp) -> null)) //
+						id -> new DummyEnergySchedulable<EnergyScheduleHandler>("Controller.Dummy", id, _ -> null)) //
 				.toList();
 
 		var result = sortByScheduler(scheduler, list).stream() //

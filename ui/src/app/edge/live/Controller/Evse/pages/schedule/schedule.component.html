@@ -1,7 +1,7 @@
-@if(isInitialized){
-  <oe-components-scheduler (schedule)="schedule" [(payload)]="payload">
+@if (isInitialized && payloadFactory != null) {
+  <oe-components-scheduler [payloadFactory]="payloadFactory">
     <ng-template let-task="task">
-      {{ ("EVSE_SINGLE.SCHEDULE.MODE" | translate) + " " + task.payloadText }}
+      {{ task.payloadText }}
     </ng-template>
   </oe-components-scheduler>
 }

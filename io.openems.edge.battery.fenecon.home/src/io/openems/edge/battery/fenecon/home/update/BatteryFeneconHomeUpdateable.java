@@ -21,9 +21,9 @@ import com.google.common.hash.Hashing;
 
 import io.openems.common.session.Language;
 import io.openems.common.utils.BehaviorSubject;
+import io.openems.common.utils.TextProvider;
 import io.openems.edge.bridge.modbus.api.BridgeModbus;
 import io.openems.edge.bridge.modbus.api.BridgeModbusSerial;
-import io.openems.edge.common.type.TextProvider;
 import io.openems.edge.common.update.Progress;
 import io.openems.edge.common.update.ProgressHistory;
 import io.openems.edge.common.update.ProgressPublisher;
@@ -43,6 +43,7 @@ public class BatteryFeneconHomeUpdateable implements Updateable {
 	private final BridgeModbus bridgeModbus;
 	private final Consumer<FeneconBatteryUpdateEvent> eventCallback;
 
+	private final String componentAlias;
 	private final int modbusId;
 	private final BatteryData batteryData;
 
@@ -51,6 +52,7 @@ public class BatteryFeneconHomeUpdateable implements Updateable {
 
 	public BatteryFeneconHomeUpdateable(//
 			BridgeModbus bridgeModbus, //
+			String componentAlias, //
 			int modbusId, //
 			BatteryFeneconHomeUpdateParams updateParamsProvider, //
 			BatteryData batteryData, //
@@ -58,6 +60,7 @@ public class BatteryFeneconHomeUpdateable implements Updateable {
 			Logger logger) {
 		this.log = logger;
 		this.bridgeModbus = bridgeModbus;
+		this.componentAlias = componentAlias;
 		this.modbusId = modbusId;
 		this.updateParamsProvider = updateParamsProvider;
 		this.batteryData = batteryData;
@@ -67,12 +70,14 @@ public class BatteryFeneconHomeUpdateable implements Updateable {
 	@VisibleForTesting
 	protected BatteryFeneconHomeUpdateable(//
 			BridgeModbus bridgeModbus, //
+			String componentAlias, //
 			int modbusId, //
 			BatteryFeneconHomeUpdateParams updateParamsProvider, //
 			BatteryData batteryData, //
 			Logger logger) {
 		this.log = logger;
 		this.bridgeModbus = bridgeModbus;
+		this.componentAlias = componentAlias;
 		this.modbusId = modbusId;
 		this.updateParamsProvider = updateParamsProvider;
 		this.batteryData = batteryData;
@@ -88,7 +93,11 @@ public class BatteryFeneconHomeUpdateable implements Updateable {
 
 	@Override
 	public UpdateableMetaInfo getMetaInfo(Language language) {
-		return this.updateParamsProvider.getMetaInfo();
+		final var paramsInfo = this.updateParamsProvider.getMetaInfo();
+		return new UpdateableMetaInfo(paramsInfo.name(), """
+				Update for '%s'.
+				Update takes about %d minutes and the battery can't be used during that time.
+				""".formatted(this.componentAlias, AVG_UPDATE_DURATION_IN_MINUTES), paramsInfo.requiredMinRole());
 	}
 
 	@Override
@@ -129,6 +138,10 @@ public class BatteryFeneconHomeUpdateable implements Updateable {
 	}
 
 	private void executeUpdateInternal(ProgressHistory progressHistory) throws Exception {
+		if (this.batteryData.isBatteryTypeUnknown()) {
+			throw new Exception("Battery hardware type is unknown. Firmware update is not allowed.");
+		}
+
 		if (!(this.bridgeModbus instanceof BridgeModbusSerial serialBridge)) {
 			throw new Exception("No serial modbus bridge.");
 		}
@@ -148,12 +161,16 @@ public class BatteryFeneconHomeUpdateable implements Updateable {
 		final var updateFileContent = this.downloadUpdateFile(updateParams);
 		progress.setPercentage(2);
 
+		final var batteryType = this.batteryData.getBatteryType();
+		final var protocol = batteryType.updateProtocol;
+		this.log.info("Using update protocol {} for battery type {}", protocol, batteryType);
+
 		serialBridge.stop();
 		try {
 			progress.sleep(15000, 3, 5, "Waiting for modbus bridge to stop");
 
 			try (final var updateHandler = new UpdateHandler(serialBridge.getPortName(), serialBridge.getBaudrate(),
-					this.modbusId, this.log)) {
+					this.modbusId, protocol, this.log)) {
 				this.updateBattery(updateHandler, updateFileContent, updateParams, progress.subProgress(6, 96));
 			}
 
@@ -281,7 +298,7 @@ public class BatteryFeneconHomeUpdateable implements Updateable {
 	}
 
 	private GetUpdateState.UpdateState calculateAvailableUpdatesStatus() {
-		if (!this.batteryData.isBatteryRunning()) {
+		if (!this.batteryData.isBatteryRunning() || this.batteryData.isBatteryTypeUnknown()) {
 			return new GetUpdateState.UpdateState.Unknown();
 		}
 

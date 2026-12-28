@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import java.io.IOException;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.slf4j.LoggerFactory;
 
 import com.ghgande.j2mod.modbus.ModbusException;
@@ -14,8 +16,6 @@ import com.ghgande.j2mod.modbus.io.ModbusTransaction;
 import com.ghgande.j2mod.modbus.msg.ModbusRequest;
 import com.ghgande.j2mod.modbus.msg.ModbusResponse;
 import com.ghgande.j2mod.modbus.net.AbstractSerialConnection;
-import com.ghgande.j2mod.modbus.procimg.DefaultProcessImageFactory;
-import com.ghgande.j2mod.modbus.slave.ModbusSlaveFactory;
 import com.ghgande.j2mod.modbus.util.SerialParameters;
 import com.google.common.hash.HashCode;
 
@@ -23,54 +23,65 @@ import io.openems.common.session.Role;
 import io.openems.edge.battery.fenecon.home.BatteryFeneconHomeHardwareType;
 import io.openems.edge.battery.fenecon.home.TwoPartVersion;
 import io.openems.edge.battery.fenecon.home.update.j2mod.BatteryUpdateModbusRtuTransport;
-import io.openems.edge.battery.fenecon.home.update.mock.SerialConnectionMock;
-import io.openems.edge.battery.fenecon.home.update.mock.slave.ModbusSerialListenerMock;
+import io.openems.edge.battery.fenecon.home.update.j2mod.BatteryUpdateProtocol;
+import io.openems.edge.bridge.modbus.test.ModbusSlaveMock;
+import io.openems.edge.bridge.modbus.test.SerialConnectionMock;
 import io.openems.edge.common.update.ProgressPublisher;
-import io.openems.edge.common.update.Updateable;
 
-public class UpdateHandlerTests {
+class UpdateHandlerTests {
 	static final int BATTERY_UNIT_ID = 1;
 	static final BatteryFeneconHomeHardwareType BATTERY_TYPE = BatteryFeneconHomeHardwareType.BATTERY_52;
 
 	@Test
-	public void testUpdate() throws Exception {
+	void testHardwareTypeProtocol() {
+		assertEquals(BatteryUpdateProtocol.V1, BatteryFeneconHomeHardwareType.BATTERY_52.updateProtocol);
+		assertEquals(BatteryUpdateProtocol.V2, BatteryFeneconHomeHardwareType.BATTERY_71.updateProtocol);
+	}
+
+	@ParameterizedTest
+	@EnumSource(BatteryUpdateProtocol.class)
+	void testUpdate(BatteryUpdateProtocol protocol) throws Exception {
+		this.runUpdate(protocol, -1);
+	}
+
+	@Test
+	void testUpdateWithDuplicateFrameV2() throws Exception {
+		this.runUpdate(BatteryUpdateProtocol.V2, 3);
+	}
+
+	private void runUpdate(BatteryUpdateProtocol protocol, int duplicateFrameIndex) throws Exception {
 		var serialParams = new SerialParameters();
-		serialParams.setPortName("DUMMY");
+		serialParams.setPortName("DUMMY-%s-%d".formatted(protocol, duplicateFrameIndex));
 		serialParams.setBaudRate(Integer.MAX_VALUE);
 
 		var ports = SerialConnectionMock.create(serialParams);
-		this.addSimulatedBattery(ports.client(), serialParams);
+		var transport = new BatteryUpdateModbusRtuTransport(protocol);
+		var clientConn = ports.createClientConnection();
+		ModbusSlaveMock.register(clientConn, serialParams, BATTERY_UNIT_ID,
+				() -> new BatterySerialListenerMock(clientConn, protocol, duplicateFrameIndex), transport);
 
-		var serialPortHandler = new SerialPortHandlerMock(ports.server());
-		var updateHandler = new UpdateHandler(serialPortHandler);
-		var updateFileContent = this.getMockUpdateFileContent();
-		var progress = new ProgressPublisher();
+		try (final var serialPortHandler = new SerialPortHandlerMock(ports.getServer(), protocol); //
+				final var updateHandler = new UpdateHandler(serialPortHandler)) {
+			var updateFileContent = this.getMockUpdateFileContent();
+			var progress = new ProgressPublisher();
 
-		var updateParamsProvider = new MockUpdateParamsProvider();
-		var updateParams = updateParamsProvider.getParams(BATTERY_TYPE);
+			var updateParamsProvider = new MockUpdateParamsProvider();
+			var updateParams = updateParamsProvider.getParams(BATTERY_TYPE);
 
-		var updateable = new BatteryFeneconHomeUpdateable(null, BATTERY_UNIT_ID, updateParamsProvider,
-				new MockBatteryData(), LoggerFactory.getLogger(BatteryFeneconHomeUpdateable.class)) {
-		};
+			var updateable = new BatteryFeneconHomeUpdateable(null, "battery", BATTERY_UNIT_ID, updateParamsProvider,
+					new MockBatteryData(), LoggerFactory.getLogger(BatteryFeneconHomeUpdateable.class)) {
+			};
 
-		assertEquals(ModbusSerialListenerMock.INITIAL_FIRMWARE_VERSION, updateHandler.readFirmwareVersion());
-		updateable.updateBattery(updateHandler, updateFileContent, updateParams, progress);
-		assertEquals(ModbusSerialListenerMock.AFTER_UPDATE_FIRMWARE_VERSION, updateHandler.readFirmwareVersion());
-	}
+			assertEquals(BatterySerialListenerMock.INITIAL_FIRMWARE_VERSION, updateHandler.readFirmwareVersion());
+			updateable.updateBattery(updateHandler, updateFileContent, updateParams, progress);
+			assertEquals(BatterySerialListenerMock.AFTER_UPDATE_FIRMWARE_VERSION, updateHandler.readFirmwareVersion());
+		} finally {
+			// Normally we need to stop, but j2mod is buggy currently.
+			// ModbusSlave::closeListener is throwing UnsupportedOperationException because
+			// it's using listenerThread.stop() - stopping threads is not supported anymore
 
-	private void addSimulatedBattery(SerialConnectionMock connection, SerialParameters serialParams) throws Exception {
-		connection.open();
-
-		var transport = new BatteryUpdateModbusRtuTransport();
-		transport.setCommPort(connection);
-		connection.setModbusTransport(transport);
-
-		var processImage = new DefaultProcessImageFactory().createProcessImageImplementation();
-
-		var slave = ModbusSlaveFactory.createSerialSlave(serialParams, () -> new ModbusSerialListenerMock(connection));
-		slave.addProcessImage(BATTERY_UNIT_ID, processImage);
-
-		slave.open();
+			// batterySlave.close();
+		}
 	}
 
 	private byte[] getMockUpdateFileContent() throws IOException {
@@ -81,8 +92,10 @@ public class UpdateHandlerTests {
 	}
 
 	private static class SerialPortHandlerMock extends SerialPortHandler {
-		public SerialPortHandlerMock(AbstractSerialConnection connection) throws Exception {
-			super(connection, UpdateHandlerTests.BATTERY_UNIT_ID, LoggerFactory.getLogger(SerialPortHandlerMock.class));
+		public SerialPortHandlerMock(AbstractSerialConnection connection, BatteryUpdateProtocol protocol)
+				throws Exception {
+			super(connection, UpdateHandlerTests.BATTERY_UNIT_ID, protocol,
+					LoggerFactory.getLogger(SerialPortHandlerMock.class));
 		}
 
 		@Override
@@ -114,9 +127,8 @@ public class UpdateHandlerTests {
 	private static class MockUpdateParamsProvider implements BatteryFeneconHomeUpdateParams {
 
 		@Override
-		public Updateable.UpdateableMetaInfo getMetaInfo() {
-			return new Updateable.UpdateableMetaInfo("Fenecon Home Battery", "Update for Fenecon Home Battery",
-					Role.ADMIN);
+		public UpdateInfo getMetaInfo() {
+			return new UpdateInfo("Fenecon Home Battery", Role.ADMIN);
 		}
 
 		@Override
@@ -126,7 +138,7 @@ public class UpdateHandlerTests {
 
 		@Override
 		public UpdateParams getParams(BatteryFeneconHomeHardwareType hardwareType) {
-			return new UpdateParams("MOCK", ModbusSerialListenerMock.AFTER_UPDATE_FIRMWARE_VERSION,
+			return new UpdateParams("MOCK", BatterySerialListenerMock.AFTER_UPDATE_FIRMWARE_VERSION,
 					HashCode.fromString("a26f6b58e98d68be1fff5eb74ae1118590b086cb12f5ec9250c4d5e672dfb993"));
 		}
 	}
@@ -135,7 +147,7 @@ public class UpdateHandlerTests {
 
 		@Override
 		public TwoPartVersion getVersion() {
-			return TwoPartVersion.fromString(ModbusSerialListenerMock.INITIAL_FIRMWARE_VERSION.toString());
+			return TwoPartVersion.fromString(BatterySerialListenerMock.INITIAL_FIRMWARE_VERSION.toString());
 		}
 
 		@Override
@@ -146,6 +158,11 @@ public class UpdateHandlerTests {
 		@Override
 		public boolean isBatteryRunning() {
 			return true;
+		}
+
+		@Override
+		public boolean isBatteryTypeUnknown() {
+			return false;
 		}
 	}
 }

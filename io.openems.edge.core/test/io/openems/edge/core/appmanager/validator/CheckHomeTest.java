@@ -1,11 +1,11 @@
 package io.openems.edge.core.appmanager.validator;
 
 import static io.openems.edge.common.test.DummyUser.DUMMY_ADMIN;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import com.google.common.collect.ImmutableList;
 
@@ -20,14 +20,13 @@ import io.openems.edge.core.appmanager.Apps;
 import io.openems.edge.core.appmanager.TranslationUtil;
 import io.openems.edge.core.appmanager.jsonrpc.AddAppInstance;
 
-public class CheckHomeTest {
+class CheckHomeTest {
 
 	private AppManagerTestBundle appManagerTestBundle;
-
 	private CheckHome checkHome;
 
-	@Before
-	public void setUp() throws Exception {
+	@BeforeEach
+	void setUp() throws Exception {
 		this.appManagerTestBundle = new AppManagerTestBundle(null, null, t -> {
 			return ImmutableList.of(//
 					Apps.feneconHome10(t), //
@@ -41,13 +40,13 @@ public class CheckHomeTest {
 	}
 
 	@Test
-	public void testCheck() {
+	void testCheck() {
 		assertFalse(this.checkHome.check());
 		assertFalse(PropsUtil.isHomeInstalled(this.appManagerTestBundle.appManagerUtil));
 	}
 
 	@Test
-	public void testCheckWithInstalledHome10() throws Exception {
+	void testCheckWithInstalledHome10() throws Exception {
 		final var response = this.appManagerTestBundle.sut.handleAddAppInstanceRequest(DUMMY_ADMIN,
 				new AddAppInstance.Request("App.FENECON.Home", "key", "alias", TestFeneconHome10.fullSettings()));
 
@@ -57,7 +56,7 @@ public class CheckHomeTest {
 	}
 
 	@Test
-	public void testCheckWithInstalledHome20() throws Exception {
+	void testCheckWithInstalledHome20() throws Exception {
 		final var response = this.appManagerTestBundle.sut.handleAddAppInstanceRequest(DUMMY_ADMIN,
 				new AddAppInstance.Request("App.FENECON.Home.20", "key", "alias", TestFeneconHome20.fullSettings()));
 
@@ -67,7 +66,7 @@ public class CheckHomeTest {
 	}
 
 	@Test
-	public void testCheckWithInstalledHome30() throws Exception {
+	void testCheckWithInstalledHome30() throws Exception {
 		final var response = this.appManagerTestBundle.sut.handleAddAppInstanceRequest(DUMMY_ADMIN,
 				new AddAppInstance.Request("App.FENECON.Home.30", "key", "alias", TestFeneconHome30.fullSettings()));
 
@@ -77,11 +76,11 @@ public class CheckHomeTest {
 	}
 
 	@Test
-	public void testGetErrorMessage() {
+	void testGetValidationError() {
 		final var dt = TranslationUtil.enableDebugMode();
 		for (var l : Language.values()) {
-			this.checkHome.getErrorMessage(l);
-			this.checkHome.getInvertedErrorMessage(l);
+			this.checkHome.getValidationError(l);
+			this.checkHome.getInvertedValidationError(l);
 		}
 		assertTrue(dt.getMissingKeys().isEmpty());
 	}

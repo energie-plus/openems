@@ -13,8 +13,15 @@ import { IndexComponent as ComponentInstallIndexComponent } from "./component/in
 import { ComponentInstallComponent } from "./component/install/install.component";
 import { IndexComponent as ComponentUpdateIndexComponent } from "./component/update/index.component";
 import { ComponentUpdateComponent } from "./component/update/update.component";
+import cs from "./i18n/cs.json";
 import de from "./i18n/de.json";
 import en from "./i18n/en.json";
+import es from "./i18n/es.json";
+import fr from "./i18n/fr.json";
+import ja from "./i18n/ja.json";
+import lt from "./i18n/lt.json";
+import nl from "./i18n/nl.json";
+import sv from "./i18n/sv.json";
 import { JsonrpcTestModule } from "./jsonrpctest/jsonrpctest.module";
 import { SystemExecuteComponent } from "./systemexecute/systemexecute.component";
 
@@ -37,14 +44,12 @@ import { SystemExecuteComponent } from "./systemexecute/systemexecute.component"
         ComponentUpdateIndexComponent,
         SystemExecuteComponent,
     ],
-    exports: [
-    ],
+    exports: [],
     schemas: [CUSTOM_ELEMENTS_SCHEMA],
 })
 export class SettingsModule {
-
     constructor(private translate: TranslateService) {
-        Language.normalizeAdditionalTranslationFiles({ de: de, en: en }).then((translations) => {
+        Language.normalizeAdditionalTranslationFiles({ cs, de, en, es, fr, ja, lt, nl, sv }).then((translations) => {
             for (const { lang, translation, shouldMerge } of translations) {
                 translate.setTranslation(lang, translation, shouldMerge);
             }

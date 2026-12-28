@@ -19,8 +19,13 @@ import io.openems.edge.common.channel.StateChannel;
 import io.openems.edge.common.channel.value.Value;
 import io.openems.edge.common.component.OpenemsComponent;
 import io.openems.edge.controller.api.Controller;
+import io.openems.edge.ess.controller.api.EssController;
+import io.openems.edge.ess.controller.api.EssControllerEnergyScheduleHandler.EmptyScheduleContext;
+import io.openems.edge.ess.controller.api.EssControllerOptimizationContext;
+import io.openems.edge.ess.controller.api.EssRunControl;
 
-public interface ControllerEssGridOptimizedCharge extends Controller, OpenemsComponent {
+public interface ControllerEssGridOptimizedCharge extends Controller,
+		EssController.WithSetPoint<EssControllerOptimizationContext, EmptyScheduleContext>, OpenemsComponent {
 
 	public enum ChannelId implements io.openems.edge.common.channel.ChannelId {
 
@@ -224,7 +229,15 @@ public interface ControllerEssGridOptimizedCharge extends Controller, OpenemsCom
 		 */
 		NO_LIMITATION_TIME(Doc.of(OpenemsType.LONG)//
 				.unit(Unit.CUMULATED_SECONDS)//
-				.persistencePriority(PersistencePriority.HIGH)),//
+				.persistencePriority(PersistencePriority.HIGH)), //
+
+		/**
+		 * Enable state of the controller run execution.
+		 */
+		RUN_ENABLED(Doc.of(OpenemsType.BOOLEAN)//
+				.text("Enable state of the controller run execution.")//
+				.persistencePriority(PersistencePriority.HIGH)), //
+
 		;
 
 		private final Doc doc;
@@ -238,6 +251,35 @@ public interface ControllerEssGridOptimizedCharge extends Controller, OpenemsCom
 			return this.doc;
 		}
 	}
+
+	/**
+	 * Sets the legacy Time-of-Use execution gate independently of
+	 * {@link EssRunControl}.
+	 *
+	 * @param enabled whether Time-of-Use allows independent execution
+	 */
+	void setRunEnabledByTimeOfUse(boolean enabled);
+
+	/**
+	 * Gets the configured {@link Mode} of this controller.
+	 *
+	 * @return the current controller mode
+	 */
+	Mode getMode();
+
+	/**
+	 * Gets the configured {@link DelayChargeRiskLevel} of this controller.
+	 *
+	 * @return the current risk level
+	 */
+	DelayChargeRiskLevel getRiskLevel();
+
+	/**
+	 * Gets the configured manual target time of this controller.
+	 *
+	 * @return the manual target time
+	 */
+	LocalTime getManualTargetTime();
 
 	/**
 	 * Gets the Channel for {@link ChannelId#DELAY_CHARGE_STATE}.

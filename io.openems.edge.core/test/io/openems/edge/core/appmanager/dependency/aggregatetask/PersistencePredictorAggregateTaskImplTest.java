@@ -5,16 +5,17 @@ import static io.openems.edge.common.test.DummyUser.DUMMY_ADMIN;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.emptyMap;
 import static java.util.stream.Collectors.toSet;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import com.google.gson.JsonPrimitive;
 
@@ -28,13 +29,13 @@ import io.openems.edge.core.appmanager.DummyPseudoComponentManager;
 import io.openems.edge.core.appmanager.TranslationUtil;
 import io.openems.edge.core.appmanager.dependency.Tasks;
 
-public class PersistencePredictorAggregateTaskImplTest {
+class PersistencePredictorAggregateTaskImplTest {
 
 	private PersistencePredictorAggregateTask task;
 	private DummyPseudoComponentManager componentManager;
 
-	@Before
-	public void setUp() throws Exception {
+	@BeforeEach
+	void setUp() throws Exception {
 		this.componentManager = new DummyPseudoComponentManager();
 		this.componentManager.setConfigurationAdmin(new DummyConfigurationAdmin());
 		this.task = new PersistencePredictorAggregateTaskImpl(this.componentManager);
@@ -42,7 +43,7 @@ public class PersistencePredictorAggregateTaskImplTest {
 	}
 
 	@Test
-	public void testAggregate() {
+	void testAggregate() {
 		final var config = new PersistencePredictorConfiguration("test/Test");
 		this.task.aggregate(null, null);
 		this.task.aggregate(config, null);
@@ -50,15 +51,15 @@ public class PersistencePredictorAggregateTaskImplTest {
 		this.task.aggregate(config, config);
 	}
 
-	@Test(expected = OpenemsNamedException.class)
-	public void testCreateWithoutPredictor() throws Exception {
+	@Test
+	void testCreateWithoutPredictor() throws Exception {
 		final var config = new PersistencePredictorConfiguration("test/Test");
 		this.task.aggregate(config, null);
-		this.task.create(DUMMY_ADMIN, emptyList());
+		assertThrows(OpenemsNamedException.class, () -> this.task.create(DUMMY_ADMIN, emptyList()));
 	}
 
 	@Test
-	public void testCreate() throws Exception {
+	void testCreate() throws Exception {
 		this.createPredictor();
 		final var config = new PersistencePredictorConfiguration("test/Test");
 		this.task.aggregate(config, null);
@@ -67,7 +68,7 @@ public class PersistencePredictorAggregateTaskImplTest {
 	}
 
 	@Test
-	public void testDelete() throws Exception {
+	void testDelete() throws Exception {
 		this.createPredictor("test/Test");
 		final var config = new PersistencePredictorConfiguration("test/Test");
 		this.task.aggregate(null, config);
@@ -76,7 +77,7 @@ public class PersistencePredictorAggregateTaskImplTest {
 	}
 
 	@Test
-	public void testDeleteWithUsageOfOtherConfig() throws Exception {
+	void testDeleteWithUsageOfOtherConfig() throws Exception {
 		this.createPredictor("test/Test");
 		final var config = new PersistencePredictorConfiguration("test/Test");
 		this.task.aggregate(null, config);
@@ -85,14 +86,14 @@ public class PersistencePredictorAggregateTaskImplTest {
 	}
 
 	@Test
-	public void testDeleteWithoutPredictor() throws Exception {
+	void testDeleteWithoutPredictor() throws Exception {
 		final var config = new PersistencePredictorConfiguration("test/Test");
 		this.task.aggregate(null, config);
 		this.task.create(DUMMY_ADMIN, emptyList());
 	}
 
 	@Test
-	public void testValidate() {
+	void testValidate() {
 		this.createPredictor("test/Test");
 
 		final var config = AppConfiguration.create() //
@@ -102,11 +103,11 @@ public class PersistencePredictorAggregateTaskImplTest {
 		final var errors = new ArrayList<String>();
 		this.task.validate(errors, config, config.getConfiguration(PersistencePredictorAggregateTask.class),
 				emptyMap());
-		assertTrue("Validation has error but all channels got added.", errors.isEmpty());
+		assertTrue(errors.isEmpty(), "Validation has error but all channels got added.");
 	}
 
 	@Test
-	public void testValidateMissingChannel() {
+	void testValidateMissingChannel() {
 		this.createPredictor();
 
 		final var config = AppConfiguration.create() //
@@ -116,11 +117,11 @@ public class PersistencePredictorAggregateTaskImplTest {
 		final var errors = new ArrayList<String>();
 		this.task.validate(errors, config, config.getConfiguration(PersistencePredictorAggregateTask.class),
 				emptyMap());
-		assertFalse("Validation has no error but channels are missing.", errors.isEmpty());
+		assertFalse(errors.isEmpty(), "Validation has no error but channels are missing.");
 	}
 
 	@Test
-	public void testGetGeneralFailMessage() {
+	void testGetGeneralFailMessage() {
 		final var dt = TranslationUtil.enableDebugMode();
 
 		for (var l : Language.values()) {
@@ -142,14 +143,14 @@ public class PersistencePredictorAggregateTaskImplTest {
 		final var existingAddresses = this.getChannelsInPredictor();
 		final var expectedChannels = Stream.of(channels).collect(toSet());
 		expectedChannels.removeAll(existingAddresses);
-		assertTrue("Missing channels [" + String.join(", ", existingAddresses) + "]", expectedChannels.isEmpty());
+		assertTrue(expectedChannels.isEmpty(), "Missing channels [" + String.join(", ", existingAddresses) + "]");
 	}
 
 	private void assertChannelsNotInPredictor(String... channels) throws OpenemsNamedException {
 		final var existingAddresses = this.getChannelsInPredictor();
 		final var expectedChannels = Stream.of(channels).collect(toSet());
-		assertFalse("Missing channels [" + String.join(", ", existingAddresses) + "]",
-				expectedChannels.removeAll(existingAddresses));
+		assertFalse(expectedChannels.removeAll(existingAddresses),
+				"Missing channels [" + String.join(", ", existingAddresses) + "]");
 	}
 
 	private Set<String> getChannelsInPredictor() throws OpenemsNamedException {

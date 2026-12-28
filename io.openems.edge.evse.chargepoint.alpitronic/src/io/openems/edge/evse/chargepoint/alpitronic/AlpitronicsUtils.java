@@ -53,6 +53,7 @@ public class AlpitronicsUtils {
 						this.parent.getMinChargePower(), //
 						this.parent.getMaxChargePower()))
 				.setIsReadyForCharging(this.parent.getIsReadyForCharging()) //
+				.setIsEvConnected(this.parent.getIsEvConnected())
 				// Phase Switch not available
 				.setPhaseSwitch(null)//
 				.build();

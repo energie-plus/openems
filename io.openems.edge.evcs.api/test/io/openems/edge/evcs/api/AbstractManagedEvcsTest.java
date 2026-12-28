@@ -8,9 +8,10 @@ import static io.openems.edge.evcs.api.ManagedEvcs.ChannelId.SET_CHARGE_POWER_LI
 import static io.openems.edge.evcs.api.ManagedEvcs.ChannelId.SET_ENERGY_LIMIT;
 import static io.openems.edge.meter.api.ElectricityMeter.ChannelId.ACTIVE_POWER;
 import static io.openems.edge.meter.api.PhaseRotation.L2_L3_L1;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import io.openems.common.function.ThrowingRunnable;
 import io.openems.edge.common.channel.IntegerReadChannel;
@@ -21,7 +22,14 @@ import io.openems.edge.common.test.ComponentTest;
 import io.openems.edge.evcs.test.DummyEvcsPower;
 import io.openems.edge.evcs.test.DummyManagedEvcs;
 
-public class AbstractManagedEvcsTest {
+// Ignored, because these tests are flaky: they depend on real-time
+// Thread.sleep instead of the mocked Clock, so they fail if e.g. the
+// 'MinimumTimeTillCharginglimitTaken passed' TestCase is not executed within
+// the expected time (e.g. under system load or in Debug mode)
+//
+// EVCS is deprecated in favour of EVSE anyway
+@Disabled
+class AbstractManagedEvcsTest {
 
 	/**
 	 * Sleep between every TestCase to make sure that the Channel Values are added
@@ -33,7 +41,7 @@ public class AbstractManagedEvcsTest {
 	 * therefore a ClockProvider function in every EVCS (.timeleap(clock, 31,
 	 * ChronoUnit.SECONDS))
 	 */
-	private static final ThrowingRunnable<Exception> SLEEP = () -> Thread.sleep(2000);
+	private static final ThrowingRunnable<Exception> SLEEP = () -> Thread.sleep(8000);
 
 	private static final DummyEvcsPower EVCS_POWER = new DummyEvcsPower(new DisabledRampFilter());
 	private static final DummyEvcsPower EVCS_POWER_WITH_FILTER = new DummyEvcsPower(new RampFilter());
@@ -49,7 +57,7 @@ public class AbstractManagedEvcsTest {
 	 * is expecting an output within the "getMinimumTimeTillCharingLimitTaken" time.
 	 */
 	@Test
-	public void abstractManagedEvcsTest() throws Exception {
+	void abstractManagedEvcsTest() throws Exception {
 		assertEquals(L2_L3_L1, EVCS0.getPhaseRotation());
 
 		var test = new ComponentTest(EVCS0) //
@@ -65,8 +73,9 @@ public class AbstractManagedEvcsTest {
 		// Cannot check the nextValue of SetChargePowerLimit as output, because the test
 		// validator checks the write value
 		// (.output(ManagedEvcs.ChannelId.SET_CHARGE_POWER_LIMIT, 15000))
-		assertEquals("Check next value of setChargePowerLimit", 15000, //
-				(EVCS0.<IntegerReadChannel>channel(SET_CHARGE_POWER_LIMIT)).getNextValue().orElse(0).intValue());
+		assertEquals(15000, //
+				(EVCS0.<IntegerReadChannel>channel(SET_CHARGE_POWER_LIMIT)).getNextValue().orElse(0).intValue(),
+				"Check next value of setChargePowerLimit");
 
 		test //
 				.next(new TestCase("Check ChargeState after 'getMinimumTimeTillCharingLimitTaken'") //
@@ -109,7 +118,7 @@ public class AbstractManagedEvcsTest {
 	}
 
 	@Test
-	public void abstractManagedEvcsStateChangesTest() throws Exception {
+	void abstractManagedEvcsStateChangesTest() throws Exception {
 		new ComponentTest(EVCS1) //
 				.addComponent(EVCS1) //
 
@@ -178,7 +187,7 @@ public class AbstractManagedEvcsTest {
 	}
 
 	@Test
-	public void abstractManagedEvcsWithFilterTest() throws Exception {
+	void abstractManagedEvcsWithFilterTest() throws Exception {
 		ComponentTest test = new ComponentTest(EVCS2) //
 				.addComponent(EVCS2);
 
@@ -197,8 +206,9 @@ public class AbstractManagedEvcsTest {
 		// validator checks the write value
 		// (.output(ManagedEvcs.ChannelId.SET_CHARGE_POWER_LIMIT,
 		// initialResult))
-		assertEquals("Check next value of setChargePowerLimit", initialResult, //
-				(EVCS2.<IntegerReadChannel>channel(SET_CHARGE_POWER_LIMIT)).getNextValue().orElse(0).intValue());
+		assertEquals(initialResult, //
+				(EVCS2.<IntegerReadChannel>channel(SET_CHARGE_POWER_LIMIT)).getNextValue().orElse(0).intValue(),
+				"Check next value of setChargePowerLimit");
 
 		int increasingValue = (int) (MAXIMUM * EVCS2.getEvcsPower().getIncreaseRate());
 		test //

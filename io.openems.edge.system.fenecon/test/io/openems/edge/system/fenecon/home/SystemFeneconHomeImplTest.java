@@ -3,16 +3,13 @@ package io.openems.edge.system.fenecon.home;
 import static io.openems.edge.common.component.OpenemsComponent.ChannelId.STATE;
 import static io.openems.edge.common.test.TestUtils.withValue;
 import static java.time.temporal.ChronoUnit.SECONDS;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import java.time.Instant;
-import java.time.ZoneOffset;
-
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import io.openems.common.channel.Level;
 import io.openems.common.test.DummyConfigurationAdmin;
-import io.openems.common.test.TimeLeapClock;
+import io.openems.common.test.TestUtils;
 import io.openems.edge.common.sum.DummySum;
 import io.openems.edge.common.test.AbstractComponentTest.TestCase;
 import io.openems.edge.common.test.ComponentTest;
@@ -22,13 +19,13 @@ import io.openems.edge.io.test.DummyCustomInputOutput;
 import io.openems.edge.system.fenecon.home.enums.LedOrder;
 import io.openems.edge.system.fenecon.home.enums.StateLed;
 
-public class SystemFeneconHomeImplTest {
+class SystemFeneconHomeImplTest {
 
 	private final DummyControllerApiBackend backend = new DummyControllerApiBackend("ctrlbackend0");
 	private final DummySum sum = new DummySum();
 
 	@Test
-	public void testDetermineStateLed() {
+	void testDetermineStateLed() {
 		this.updateValues(Level.OK, true);
 		assertEquals(StateLed.BLUE, StateLed.determineFrom(this.sum, this.backend));
 		this.updateValues(Level.WARNING, false);
@@ -41,11 +38,10 @@ public class SystemFeneconHomeImplTest {
 	}
 
 	@Test
-	public void testProcess() throws Exception {
-		final var clock = new TimeLeapClock(Instant.parse("2020-01-01T01:00:00.00Z"), ZoneOffset.UTC);
+	void testProcess() throws Exception {
+		final var clock = TestUtils.createDummyClock();
 		final var io = new DummyCustomInputOutput("io1", "Digital_Output", 1, 3);
 		final var componentManager = new DummyComponentManager(clock);
-		componentManager.addComponent(io);
 		new ComponentTest(new SystemFeneconHomeImpl()) //
 				.addReference("componentManager", componentManager) //
 				.addReference("sum", this.sum) //
